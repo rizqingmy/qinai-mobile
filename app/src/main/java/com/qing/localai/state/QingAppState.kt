@@ -108,6 +108,8 @@ class QingAppState(
     // Discord-style Now Playing Music Status
     var nowPlaying by mutableStateOf<NowPlayingInfo?>(null)
     var hasNowPlayingAccess by mutableStateOf(NowPlayingMonitor.hasNotificationAccess(appContext))
+    var mediaShuffleOn by mutableStateOf(false)
+    var mediaRepeatOn by mutableStateOf(false)
 
     // GitHub API Key & OTA state
     var githubUser by mutableStateOf<GitHubUser?>(
@@ -166,6 +168,40 @@ class QingAppState(
 
     fun openNowPlayingSettings() {
         NowPlayingMonitor.openNotificationAccessSettings(appContext)
+    }
+
+    fun mediaPlayPause() {
+        NowPlayingMonitor.togglePlayPause(appContext)
+        scope.launch {
+            delay(250)
+            nowPlaying = NowPlayingMonitor.readNowPlaying(appContext)
+        }
+    }
+
+    fun mediaNext() {
+        NowPlayingMonitor.skipNext(appContext)
+        scope.launch {
+            delay(350)
+            nowPlaying = NowPlayingMonitor.readNowPlaying(appContext)
+        }
+    }
+
+    fun mediaPrevious() {
+        NowPlayingMonitor.skipPrevious(appContext)
+        scope.launch {
+            delay(350)
+            nowPlaying = NowPlayingMonitor.readNowPlaying(appContext)
+        }
+    }
+
+    fun mediaToggleShuffle() {
+        mediaShuffleOn = !mediaShuffleOn
+        NowPlayingMonitor.triggerCustomOrMediaKey(appContext, "shuffle")
+    }
+
+    fun mediaToggleRepeat() {
+        mediaRepeatOn = !mediaRepeatOn
+        NowPlayingMonitor.triggerCustomOrMediaKey(appContext, "repeat")
     }
 
     fun rollHeroQuote() {

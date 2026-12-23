@@ -131,6 +131,52 @@ object NowPlayingMonitor {
         }.getOrNull()
     }
 
+    private fun getActiveController(context: Context): MediaController? = runCatching {
+        if (!hasNotificationAccess(context)) return null
+        val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return null
+        val component = ComponentName(context, QinMediaListenerService::class.java)
+        val controllers = manager.getActiveSessions(component)
+        controllers.firstOrNull { c ->
+            c.playbackState?.state == PlaybackState.STATE_PLAYING &&
+                !c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+        } ?: controllers.firstOrNull { c ->
+            !c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+        }
+    }.getOrNull()
+
+    fun togglePlayPause(context: Context): Boolean = runCatching {
+        val c = getActiveController(context) ?: return false
+        val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (playing) c.transportControls.pause() else c.transportControls.play()
+        true
+    }.getOrDefault(false)
+
+    fun skipNext(context: Context): Boolean = runCatching {
+        val c = getActiveController(context) ?: return false
+        c.transportControls.skipToNext()
+        true
+    }.getOrDefault(false)
+
+    fun skipPrevious(context: Context): Boolean = runCatching {
+        val c = getActiveController(context) ?: return false
+        c.transportControls.skipToPrevious()
+        true
+    }.getOrDefault(false)
+
+    fun triggerCustomOrMediaKey(context: Context, actionHint: String): Boolean = runCatching {
+        val c = getActiveController(context) ?: return false
+        val custom = c.playbackState?.customActions?.firstOrNull { act ->
+            act.action.contains(actionHint, ignoreCase = true) ||
+                act.name.toString().contains(actionHint, ignoreCase = true)
+        }
+        if (custom != null) {
+            c.transportControls.sendCustomAction(custom, null)
+            true
+        } else {
+            false
+        }
+    }.getOrDefault(false)
+
     private fun resolveAppLabel(context: Context, packageName: String?): String {
         if (packageName.isNullOrBlank()) return "Music"
         return when {
