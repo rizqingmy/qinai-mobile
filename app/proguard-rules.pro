@@ -1,0 +1,1 @@
+-keep class com.qing.localai.engine.** { *; }

@@ -1,0 +1,90 @@
+# QinAi-1.7B Training & Quantization Configuration
+# Tuned for Samsung Galaxy Z Flip 5 (Snapdragon 8 Gen 2, 8GB RAM, One UI 7, Rooted)
+
+model:
+  name: "QinAi-1.7B"
+  # Abliterated Qwen3-1.7B base: avoids false-positive refusals in creative roleplay
+  # while keeping Qwen3's hybrid /think coding & reasoning abilities.
+  # Swap back to "unsloth/Qwen3-1.7B-unsloth-bnb-4bit" if you want the standard base.
+  base_model_4bit: "mlabonne/Qwen3-1.7B-abliterated"
+  base_model_fp16: "mlabonne/Qwen3-1.7B-abliterated"
+  max_seq_length: 4096
+  dtype: null # Auto-detect (fp16 on Colab T4, bf16 on A100/L4)
+  load_in_4bit: true
+
+lora:
+  r: 32
+  lora_alpha: 32
+  lora_dropout: 0.0
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+  use_rslora: false
+  use_gradient_checkpointing: "unsloth"
+
+dataset:
+  # Balanced dual-mode curriculum preserving Qwen3's hybrid /think and /no_think abilities:
+  # ~65% coding/debugging (heavy reasoning) + ~25% character roleplay + ~10% general problem solving
+  total_samples: 6000
+  val_split_ratio: 0.03
+  max_chars_per_sample: 11000
+  seed: 42
+  local_seed_file: "data/seed_qing.jsonl"
+  local_seed_repeat: 8 # Upsample curated dual-mode anchor examples so mode switching stays crisp
+  sources:
+    code_reasoning:
+      hf_id: "prithivMLmods/OpenCodeReasoning-Cleaned"
+      split: "train"
+      weight: 0.45
+      mode: "think"
+    code_practical:
+      hf_id: "m-a-p/CodeFeedback-Filtered-Instruction"
+      split: "train"
+      weight: 0.20
+      mode: "mixed"
+    roleplay_character:
+      hf_id: "hieunguyenminh/roleplay"
+      split: "train"
+      weight: 0.18
+      mode: "no_think"
+    roleplay_scene:
+      hf_id: "agentlans/multi-character-dialogue"
+      split: "train"
+      weight: 0.07
+      mode: "no_think"
+    general_instruct:
+      hf_id: "mlabonne/FineTome-100k"
+      split: "train"
+      weight: 0.10
+      mode: "no_think"
+
+training:
+  output_dir: "outputs/qinai-1.7b-lora"
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8 # Effective batch size = 16
+  num_train_epochs: 1
+  max_steps: -1 # Set to e.g. 250 for a fast ~20 min Colab T4 run, or -1 for 1 full epoch
+  learning_rate: 1.5e-4
+  warmup_ratio: 0.05
+  lr_scheduler_type: "cosine"
+  weight_decay: 0.01
+  optim: "adamw_8bit"
+  logging_steps: 10
+  save_steps: 100
+  eval_steps: 100
+  packing: false
+  train_on_responses_only: true
+
+export:
+  output_dir: "exports/gguf"
+  # Q4_K_M (~1.11 GB) is ultra-safe on 8GB RAM + One UI 7 (~1.5 GB total RSS with Q8_0 KV cache)
+  # Q5_K_M (~1.28 GB) gives slightly sharper coding/prose while still fitting safely under ~1.7 GB RSS
+  quantizations:
+    - "q4_k_m"
+    - "q5_k_m"
+  recommended_mobile_quant: "q4_k_m"

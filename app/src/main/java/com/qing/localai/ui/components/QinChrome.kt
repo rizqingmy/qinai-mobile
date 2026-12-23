@@ -1,0 +1,537 @@
+package com.qing.localai.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qing.localai.model.ChatMode
+import com.qing.localai.model.EngineBackend
+import com.qing.localai.model.RamSnapshot
+import com.qing.localai.ui.theme.LocalQinColors
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlin.math.roundToInt
+
+/**
+ * Floating circular chrome button inspired by cl0udly-mobile's 48dp/44dp top bar controls.
+ */
+@Composable
+fun CircleChromeButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    content: @Composable () -> Unit,
+) {
+    val c = LocalQinColors.current
+    val fill = if (c.isNightSky) c.surfaceHigh.copy(alpha = 0.78f) else c.surface
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(fill)
+            .border(1.dp, c.border, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/**
+ * Top bar pill displaying "QinAi" + active local model name (cl0udly KimiModelPill style).
+ */
+@Composable
+fun QinModelPill(
+    modelLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    val fill = if (c.isNightSky) c.surfaceHigh.copy(alpha = 0.78f) else c.surface
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .border(1.dp, c.border, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "QinAi",
+            style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.SemiBold),
+            color = c.text,
+            maxLines = 1,
+        )
+        Text(
+            text = modelLabel,
+            style = COUITheme.textStyles.bodyS,
+            color = c.textDim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Live RAM/usage progress ring button in the top bar (22dp ring inside 44dp circle).
+ */
+@Composable
+fun UsageRamRingButton(
+    usedFraction: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    val ringColor = when {
+        usedFraction >= 0.88f -> c.danger
+        usedFraction >= 0.75f -> c.warn
+        else -> c.accent
+    }
+    CircleChromeButton(onClick = onClick, modifier = modifier) {
+        Canvas(modifier = Modifier.size(22.dp)) {
+            val stroke = 3.dp.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = c.border,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            val sweep = (usedFraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(18f)
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+/**
+ * cl0udly-style Usage & Context Overlay Card:
+ * 1. Three circular metric rings (RAM, Context, ZRAM/Swap)
+ * 2. 20x5 Context Dot Matrix (100 circles)
+ * 3. Four rounded stat tiles
+ */
+@Composable
+fun UsageOverlayPanel(
+    ram: RamSnapshot,
+    estContextUsedTokens: Int,
+    contextLimitTokens: Int,
+    messageCount: Int,
+    lastTokPerSec: Double,
+    mode: ChatMode,
+    backend: EngineBackend,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    val ctxFraction = if (contextLimitTokens > 0) (estContextUsedTokens.toFloat() / contextLimitTokens).coerceIn(0f, 1f) else 0f
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = if (c.isDark) 0.45f else 0.25f))
+            .clickable(onClick = onDismiss)
+            .padding(top = 64.dp, start = 14.dp, end = 14.dp),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(c.surface)
+                .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                .clickable(enabled = false) {}
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Device & Context",
+                    style = COUITheme.textStyles.headlineXS.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.text,
+                )
+                Text(
+                    text = "${ram.availableMb} MB free",
+                    style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
+                    color = if (ram.isTightForOneUi7) c.danger else c.ok,
+                )
+            }
+
+            // Three circular rings
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                MetricRing(
+                    label = "RAM (8GB)",
+                    valueText = "${(ram.usedFraction * 100).roundToInt()}%",
+                    fraction = ram.usedFraction,
+                    color = if (ram.usedFraction >= 0.85f) c.danger else c.accent,
+                )
+                MetricRing(
+                    label = "Context",
+                    valueText = "${(ctxFraction * 100).roundToInt()}%",
+                    fraction = ctxFraction,
+                    color = c.ok,
+                )
+                MetricRing(
+                    label = "ZRAM",
+                    valueText = "${(ram.swapFraction * 100).roundToInt()}%",
+                    fraction = ram.swapFraction,
+                    color = c.warn,
+                )
+            }
+
+            // Iconic 20 x 5 dot matrix (100 slots = 1% each)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Context Window ($estContextUsedTokens / $contextLimitTokens tok)",
+                    style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
+                    color = c.textDim,
+                )
+                val systemDots = (240f / contextLimitTokens.coerceAtLeast(1) * 100).roundToInt().coerceIn(2, 30)
+                val msgDots = (ctxFraction * 100).roundToInt().coerceAtLeast(if (messageCount > 0) 2 else 0)
+                val totalUsedDots = (systemDots + msgDots).coerceAtMost(100)
+                val bufferDots = 10
+
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                ) {
+                    val cols = 20
+                    val rows = 5
+                    val gapX = size.width / cols
+                    val gapY = size.height / rows
+                    val radius = (minOf(gapX, gapY) * 0.30f)
+
+                    for (r in 0 until rows) {
+                        for (col in 0 until cols) {
+                            val idx = r * cols + col
+                            val cx = col * gapX + gapX / 2f
+                            val cy = r * gapY + gapY / 2f
+                            when {
+                                idx < systemDots -> drawCircle(c.accent, radius, Offset(cx, cy))
+                                idx < totalUsedDots -> drawCircle(c.ok, radius, Offset(cx, cy))
+                                idx >= 100 - bufferDots -> drawCircle(c.textMuted.copy(alpha = 0.45f), radius, Offset(cx, cy))
+                                else -> drawCircle(c.border, radius, Offset(cx, cy), style = Stroke(width = 1.4.dp.toPx()))
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DotLegend("System", c.accent)
+                    DotLegend("Chat", c.ok)
+                    DotLegend("Reserve", c.textMuted)
+                }
+            }
+
+            // Four stat tiles
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatTile("Messages", "$messageCount", Modifier.weight(1f))
+                StatTile("Speed", if (lastTokPerSec > 0.1) String.format("%.1f t/s", lastTokPerSec) else "—", Modifier.weight(1f))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatTile("Mode", mode.label, Modifier.weight(1f))
+                StatTile("Engine", if (backend == EngineBackend.ON_DEVICE_JNI) "ARM64 JNI" else "llama-server", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricRing(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    color: Color,
+) {
+    val c = LocalQinColors.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val stroke = 6.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = c.border,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = (fraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(10f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+            Text(
+                text = valueText,
+                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
+                color = c.text,
+            )
+        }
+        Text(text = label, style = COUITheme.textStyles.caption, color = c.textDim)
+    }
+}
+
+@Composable
+private fun DotLegend(label: String, color: Color) {
+    val c = LocalQinColors.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(text = label, style = COUITheme.textStyles.caption, color = c.textDim)
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = LocalQinColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.surfaceHigh)
+            .border(1.dp, c.border, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(text = label, style = COUITheme.textStyles.caption, color = c.textDim, maxLines = 1)
+        Text(
+            text = value,
+            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
+            color = c.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * cl0udly SettingsGroup: 22dp outer rounded container with crisp 3dp `bg` gaps between rows.
+ */
+@Composable
+fun QinSettingsGroup(
+    title: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalQinColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
+                color = c.textDim,
+                modifier = Modifier.padding(start = 18.dp, bottom = 8.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(c.bg),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun QinSettingsRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    showChevron: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = LocalQinColors.current
+    val base = modifier
+        .fillMaxWidth()
+        .heightIn(min = 60.dp)
+        .background(c.surface)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 18.dp, vertical = 12.dp)
+
+    Row(
+        modifier = base,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (leading != null) {
+            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                leading()
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = COUITheme.textStyles.bodyL.copy(fontWeight = FontWeight.Medium),
+                color = c.text,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = COUITheme.textStyles.bodyS,
+                    color = c.textDim,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                trailing()
+            }
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = COUIIcons.ChevronForward,
+                contentDescription = null,
+                tint = c.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun QinPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: QinButtonStyle = QinButtonStyle.Primary,
+    enabled: Boolean = true,
+) {
+    val c = LocalQinColors.current
+    val (bg, fg, borderColor) = when (style) {
+        QinButtonStyle.Primary -> Triple(c.text, c.bg, Color.Transparent)
+        QinButtonStyle.Accent -> Triple(c.accent, c.onAccent, Color.Transparent)
+        QinButtonStyle.Tonal -> Triple(c.surfaceHigh, c.text, c.border)
+        QinButtonStyle.Danger -> Triple(c.danger.copy(alpha = 0.14f), c.danger, c.danger.copy(alpha = 0.35f))
+    }
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(if (enabled) bg else bg.copy(alpha = 0.45f))
+            .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, CircleShape) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+            color = if (enabled) fg else fg.copy(alpha = 0.6f),
+            maxLines = 1,
+        )
+    }
+}
+
+enum class QinButtonStyle {
+    Primary,
+    Accent,
+    Tonal,
+    Danger,
+}
+
+/**
+ * Subtle decorative pixel stars & soft horizon clouds drawn when Night Sky look is enabled.
+ */
+@Composable
+fun NightSkyBackdrop(modifier: Modifier = Modifier) {
+    val c = LocalQinColors.current
+    if (!c.isNightSky) return
+    val starColor = if (c.isDark) Color(0xFFE6E8EB).copy(alpha = 0.38f) else Color(0xFF5F656D).copy(alpha = 0.18f)
+    val cloudColor = if (c.isDark) Color(0xFF1A2230).copy(alpha = 0.55f) else Color(0xFFDCE1E9).copy(alpha = 0.6f)
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val starCoords = listOf(
+            0.09f to 0.08f, 0.22f to 0.14f, 0.35f to 0.06f, 0.58f to 0.11f,
+            0.74f to 0.07f, 0.88f to 0.15f, 0.15f to 0.26f, 0.83f to 0.29f,
+            0.06f to 0.42f, 0.92f to 0.45f, 0.27f to 0.35f, 0.68f to 0.32f,
+        )
+        val dot = 3.dp.toPx()
+        starCoords.forEachIndexed { idx, (fx, fy) ->
+            val sz = if (idx % 3 == 0) dot * 1.4f else dot
+            drawRect(starColor, Offset(size.width * fx, size.height * fy), Size(sz, sz))
+        }
+        // Subtle stepped pixel-cloud ridge near top
+        drawRect(cloudColor, Offset(0f, 0f), Size(size.width * 0.28f, 22.dp.toPx()))
+        drawRect(cloudColor, Offset(size.width * 0.06f, 22.dp.toPx()), Size(size.width * 0.16f, 10.dp.toPx()))
+        drawRect(cloudColor, Offset(size.width * 0.72f, 0f), Size(size.width * 0.28f, 18.dp.toPx()))
+        drawRect(cloudColor, Offset(size.width * 0.78f, 18.dp.toPx()), Size(size.width * 0.14f, 10.dp.toPx()))
+    }
+}

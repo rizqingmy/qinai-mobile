@@ -1,0 +1,13 @@
+# Core utilities (local dataset prep + validation + testing)
+pyyaml>=6.0.1
+datasets>=3.0.0
+huggingface-hub>=0.26.0
+tqdm>=4.66.0
+
+# GPU Fine-tuning & GGUF export (install on Colab T4 / CUDA machine)
+# unsloth
+# trl>=0.12.0
+# peft>=0.13.0
+# transformers>=4.51.0
+# accelerate>=1.0.0
+# bitsandbytes>=0.44.0
