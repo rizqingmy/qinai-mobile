@@ -308,57 +308,9 @@ fun GitHubScreen(
                     }
                 }
 
-                // Active OTA Repository section (works for both public unauthenticated & private PAT repos!)
-                QinSettingsGroup(title = "OTA Update Repository") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.surface)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (repoDraft.isEmpty()) {
-                                Text(
-                                    text = "owner/qinai-mobile",
-                                    style = COUITheme.textStyles.bodyM.copy(fontFamily = FontFamily.Monospace),
-                                    color = c.textMuted,
-                                )
-                            }
-                            BasicTextField(
-                                value = repoDraft,
-                                onValueChange = { repoDraft = it },
-                                singleLine = true,
-                                textStyle = COUITheme.textStyles.bodyM.copy(color = c.text, fontFamily = FontFamily.Monospace),
-                                cursorBrush = SolidColor(c.accent),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        Text(
-                            text = "Save",
-                            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.accent,
-                            modifier = Modifier.clickable { state.selectOtaRepo(repoDraft) },
-                        )
-                    }
-                    QinSettingsRow(
-                        title = "Check OTA Release Now",
-                        subtitle = state.settings.otaRepo.ifBlank { "Save an owner/repo above first" },
-                        leading = { Icon(COUIIcons.Update, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
-                        showChevron = true,
-                        onClick = {
-                            if (repoDraft.isNotBlank() && repoDraft != state.settings.otaRepo) {
-                                state.selectOtaRepo(repoDraft)
-                            }
-                            state.checkForUpdates(navigateToPage = true)
-                        },
-                    )
-                }
-
                 // Repositories list (when signed in)
                 if (state.githubRepos.isNotEmpty()) {
-                    QinSettingsGroup(title = "Your Repositories (tap to set OTA source)") {
+                    QinSettingsGroup(title = "Your GitHub Repositories") {
                         state.githubRepos.forEach { repo ->
                             val isOta = state.settings.otaRepo.equals(repo.fullName, ignoreCase = true)
                             QinSettingsRow(

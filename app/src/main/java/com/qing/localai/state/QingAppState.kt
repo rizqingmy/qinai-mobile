@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.qing.localai.companion.CompanionServer
 import com.qing.localai.companion.CompanionToolParser
+import com.qing.localai.data.ChatHistoryStore
+import com.qing.localai.data.ChatSession
 import com.qing.localai.data.GitHubClient
 import com.qing.localai.data.GitHubRepo
 import com.qing.localai.data.GitHubUser
@@ -31,6 +33,8 @@ import com.qing.localai.model.EngineBackend
 import com.qing.localai.model.LocalModelFile
 import com.qing.localai.model.QingSettings
 import com.qing.localai.system.DeviceMonitor
+import com.qing.localai.system.NowPlayingInfo
+import com.qing.localai.system.NowPlayingMonitor
 import com.qing.localai.ui.theme.QinColors
 import com.qing.localai.ui.theme.QinLook
 import com.qing.localai.ui.theme.QinThemeSerializer
@@ -53,6 +57,7 @@ class QingAppState(
     private val scope: CoroutineScope,
 ) {
     private val prefs = PrefsStore(appContext)
+    private val historyStore = ChatHistoryStore(appContext)
     val engine = QingNativeEngine()
     val companionServer = CompanionServer(appContext, scope)
     private val idCounter = AtomicLong(1L)
@@ -75,6 +80,10 @@ class QingAppState(
     var activeCharacter by mutableStateOf(BuiltInData.characters.first())
 
     val messages = mutableStateListOf<ChatMessage>()
+    val chatSessions = mutableStateListOf<ChatSession>()
+    var currentSessionId by mutableStateOf("chat_${System.currentTimeMillis()}")
+    var heroQuoteIndex by mutableIntStateOf(((System.currentTimeMillis() / 13L) % 1000L).toInt())
+
     var inputText by mutableStateOf("")
     var isGenerating by mutableStateOf(false)
     var isLoadingModel by mutableStateOf(false)
@@ -95,6 +104,10 @@ class QingAppState(
         settings.companionModelPath?.let { File(it).takeIf(File::exists)?.name },
     )
     var companionLanUrl by mutableStateOf("http://127.0.0.1:${settings.companionPort}")
+
+    // Discord-style Now Playing Music Status
+    var nowPlaying by mutableStateOf<NowPlayingInfo?>(null)
+    var hasNowPlayingAccess by mutableStateOf(NowPlayingMonitor.hasNotificationAccess(appContext))
 
     // GitHub API Key & OTA state
     var githubUser by mutableStateOf<GitHubUser?>(
@@ -119,6 +132,7 @@ class QingAppState(
         get() = File(appContext.filesDir, "companion_models").apply { mkdirs() }
 
     init {
+        chatSessions.addAll(historyStore.loadAll())
         settings.companionModelPath?.let { path ->
             val f = File(path)
             if (f.exists()) companionServer.modelFile = f
@@ -133,7 +147,13 @@ class QingAppState(
         scope.launch {
             while (isActive) {
                 ramSnapshot = DeviceMonitor.readRamSnapshot()
-                delay(3000)
+                hasNowPlayingAccess = NowPlayingMonitor.hasNotificationAccess(appContext)
+                nowPlaying = if (hasNowPlayingAccess) {
+                    withContext(Dispatchers.Default) { NowPlayingMonitor.readNowPlaying(appContext) }
+                } else {
+                    null
+                }
+                delay(2000)
             }
         }
         if (settings.otaAutoCheck && settings.otaRepo.isNotBlank()) {
@@ -142,6 +162,14 @@ class QingAppState(
                 checkForUpdates(navigateToPage = false)
             }
         }
+    }
+
+    fun openNowPlayingSettings() {
+        NowPlayingMonitor.openNotificationAccessSettings(appContext)
+    }
+
+    fun rollHeroQuote() {
+        heroQuoteIndex++
     }
 
     fun activeDere(): DereType? =
@@ -223,10 +251,64 @@ class QingAppState(
 
     fun newChat() {
         stopGeneration()
+        saveCurrentSession()
+        currentSessionId = "chat_${System.currentTimeMillis()}"
         messages.clear()
+        rollHeroQuote()
         if (chatMode == ChatMode.ROLEPLAY) {
             seedCharacterGreeting(activeCharacter)
         }
+    }
+
+    fun saveCurrentSession() {
+        if (messages.none { it.isUser }) return
+        val firstUser = messages.firstOrNull { it.isUser }?.answer?.trim().orEmpty()
+        val title = when {
+            chatMode == ChatMode.ROLEPLAY -> "${activeCharacter.name}: ${firstUser.take(32)}"
+            firstUser.isNotBlank() -> firstUser.lineSequence().first().take(42)
+            else -> "Untitled Chat"
+        }
+        val session = ChatSession(
+            id = currentSessionId,
+            title = title,
+            modeName = chatMode.name,
+            characterId = activeCharacter.id,
+            updatedAtMs = System.currentTimeMillis(),
+            messages = messages.map { ChatHistoryStore.toSaved(it) },
+        )
+        val idx = chatSessions.indexOfFirst { it.id == currentSessionId }
+        if (idx >= 0) {
+            chatSessions[idx] = session
+        } else {
+            chatSessions.add(0, session)
+        }
+        chatSessions.sortByDescending { it.updatedAtMs }
+        val snapshot = chatSessions.toList()
+        scope.launch(Dispatchers.IO) { historyStore.saveAll(snapshot) }
+    }
+
+    fun openSession(session: ChatSession) {
+        stopGeneration()
+        saveCurrentSession()
+        currentSessionId = session.id
+        chatMode = runCatching { ChatMode.valueOf(session.modeName) }.getOrDefault(ChatMode.CODING)
+        characters.firstOrNull { it.id == session.characterId }?.let { activeCharacter = it }
+        messages.clear()
+        messages.addAll(session.messages.map { ChatHistoryStore.toMessage(it) })
+        val maxId = messages.maxOfOrNull { it.id } ?: 0L
+        if (maxId >= idCounter.get()) idCounter.set(maxId + 1L)
+        selectedTab = 0
+        showNavDrawer = false
+    }
+
+    fun deleteSession(sessionId: String) {
+        chatSessions.removeAll { it.id == sessionId }
+        if (currentSessionId == sessionId) {
+            currentSessionId = "chat_${System.currentTimeMillis()}"
+            messages.clear()
+        }
+        val snapshot = chatSessions.toList()
+        scope.launch(Dispatchers.IO) { historyStore.saveAll(snapshot) }
     }
 
     fun setCustomSpriteUri(uri: Uri?) {
@@ -276,23 +358,27 @@ class QingAppState(
 
     fun toggleCompanionServer() {
         if (companionServerRunning) {
-            companionServer.stop()
+            scope.launch(Dispatchers.IO) { companionServer.stop() }
             companionServerRunning = false
             statusMessage = "Companion 3D server stopped"
         } else {
-            val res = companionServer.start(settings.companionPort)
-            res.onSuccess { p ->
-                companionServerRunning = true
-                val ip = companionServer.getLocalIpAddress()
-                companionLanUrl = "http://$ip:$p"
-                companionServer.updateReaction(
-                    character = activeCharacter.name,
-                    dere = activeDere()?.name.orEmpty(),
-                    showSubtitles = settings.companionSubtitles,
-                )
-                statusMessage = "Companion OBS Server live on port $p"
-            }.onFailure { err ->
-                statusMessage = "Failed to start server: ${err.message}"
+            scope.launch {
+                val port = settings.companionPort
+                val res = withContext(Dispatchers.IO) { companionServer.start(port) }
+                res.onSuccess { p ->
+                    val ip = withContext(Dispatchers.IO) { companionServer.getLocalIpAddress() }
+                    companionLanUrl = "http://$ip:$p"
+                    companionServerRunning = true
+                    companionServer.updateReaction(
+                        character = activeCharacter.name,
+                        dere = activeDere()?.name.orEmpty(),
+                        showSubtitles = settings.companionSubtitles,
+                    )
+                    statusMessage = "Companion OBS Server live on port $p"
+                }.onFailure { err ->
+                    companionServerRunning = false
+                    statusMessage = "Failed to start server: ${err.message}"
+                }
             }
         }
     }
@@ -600,6 +686,7 @@ class QingAppState(
                 )
             }
             isGenerating = false
+            saveCurrentSession()
             ramSnapshot = DeviceMonitor.readRamSnapshot()
         }
     }

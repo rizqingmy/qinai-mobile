@@ -87,6 +87,29 @@ fun HomeSprite(
     val bounceScale = remember { Animatable(1f) }
     var petIndex by remember { mutableIntStateOf(0) }
     var bubbleText by remember { mutableStateOf<String?>(null) }
+    var isBlinking by remember { mutableStateOf(false) }
+
+    // Natural eye-blink cycle (every 2.8s - 5.2s, with occasional cute double-blink)
+    androidx.compose.runtime.LaunchedEffect(powerSaving) {
+        if (powerSaving) {
+            isBlinking = false
+            return@LaunchedEffect
+        }
+        var cycle = 0
+        while (true) {
+            delay(2800L + ((cycle * 791L) % 2400L))
+            isBlinking = true
+            delay(145L)
+            isBlinking = false
+            if (cycle % 3 == 2) {
+                delay(120L)
+                isBlinking = true
+                delay(130L)
+                isBlinking = false
+            }
+            cycle++
+        }
+    }
 
     val bobDp: Float
     val twinkle: Float
@@ -153,8 +176,10 @@ fun HomeSprite(
                         bubbleText = PET_LINES[petIndex % PET_LINES.size]
                         petIndex++
                         if (!powerSaving) {
+                            isBlinking = true
                             bounceScale.snapTo(1.16f)
                             bounceScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                            isBlinking = false
                         }
                         delay(1800)
                         bubbleText = null
@@ -187,9 +212,10 @@ fun HomeSprite(
                 if (!customSpriteUri.isNullOrBlank()) {
                     CustomGifSprite(uriString = customSpriteUri, modifier = Modifier.fillMaxSize())
                 } else {
-                    val bitmap = ImageBitmap.imageResource(R.drawable.qinai_sprite)
+                    val openBmp = ImageBitmap.imageResource(R.drawable.qinai_sprite)
+                    val blinkBmp = ImageBitmap.imageResource(R.drawable.qinai_sprite_blink)
                     Image(
-                        bitmap = bitmap,
+                        bitmap = if (isBlinking) blinkBmp else openBmp,
                         contentDescription = "QinAi Companion Sprite",
                         contentScale = ContentScale.Fit,
                         filterQuality = FilterQuality.None,

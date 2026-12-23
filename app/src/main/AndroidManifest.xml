@@ -39,5 +39,16 @@
         <receiver
             android:name="com.qing.localai.data.OtaInstallReceiver"
             android:exported="false" />
+
+        <!-- Discord-style Now Playing music status reader -->
+        <service
+            android:name="com.qing.localai.system.QinMediaListenerService"
+            android:exported="true"
+            android:label="QinAi Now Playing Status"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -115,6 +115,8 @@ data class RamSnapshot(
 }
 
 data class QingSettings(
+    val userName: String = "Traveler",
+    val userStatus: String = "Online · Ready to chat",
     val uiLook: QinLook = QinLook.COLOROS_GLASS,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val amoledDark: Boolean = false,

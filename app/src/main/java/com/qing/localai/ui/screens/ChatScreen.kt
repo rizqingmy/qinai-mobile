@@ -84,6 +84,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Send
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.github.suqi8.coui.kmp.utils.rememberCouiHaptic
 import kotlinx.coroutines.launch
 
@@ -215,7 +217,10 @@ fun ChatScreen(
                 } else {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overScrollVertical(),
+                        flingBehavior = rememberCOUIFlingBehavior(),
                         contentPadding = PaddingValues(
                             horizontal = if (isCover) 10.dp else 14.dp,
                             vertical = 10.dp,
@@ -351,6 +356,19 @@ private fun QinHomeHero(
 ) {
     val c = LocalQinColors.current
     val haptic = rememberCouiHaptic()
+    val userName = state.settings.userName.ifBlank { "Traveler" }
+    val heroQuotes = remember(userName) {
+        listOf(
+            "Hey $userName!\nNot all who wander are lost — some are fixing bugs.",
+            "Welcome back, $userName.\nKeqing says: no procrastinating today~",
+            "Ready when you are, $userName.\nLet's build something awesome ✨",
+            "Hi $userName!\nCoffee, code, or a late-night RPG adventure?",
+            "Good to see you, $userName.\nAll systems smooth, cozy, and online.",
+            "Hey $userName~\nEvery great story starts with a single prompt.",
+            "At your service, $userName!\nDrop a bug, an idea, or a roleplay scene.",
+        )
+    }
+    val quote = heroQuotes[Math.floorMod(state.heroQuoteIndex, heroQuotes.size)]
 
     Column(
         modifier = Modifier
@@ -365,18 +383,44 @@ private fun QinHomeHero(
             size = if (isCover) 88.dp else 132.dp,
         )
 
-        Spacer(Modifier.height(if (isCover) 8.dp else 16.dp))
+        Spacer(Modifier.height(if (isCover) 8.dp else 14.dp))
 
         Text(
-            text = if (isCover) "Hi, I'm QinAi." else "Not all who wander are lost.\nSome are just fixing bugs.",
+            text = if (isCover) "Hi, $userName!" else quote,
             style = COUITheme.textStyles.headlineS.copy(
-                fontSize = if (isCover) 18.sp else 24.sp,
-                lineHeight = if (isCover) 22.sp else 30.sp,
+                fontSize = if (isCover) 18.sp else 22.sp,
+                lineHeight = if (isCover) 22.sp else 29.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = c.text,
             textAlign = TextAlign.Center,
+            modifier = Modifier.clickable { state.rollHeroQuote() },
         )
+
+        // Subtle live Now Playing pill on home hero when music is playing
+        state.nowPlaying?.takeIf { it.isPlaying && !isCover }?.let { np ->
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(CircleShape)
+                    .background(c.surface.copy(alpha = 0.82f))
+                    .border(1.dp, c.border, CircleShape)
+                    .clickable { state.showNavDrawer = true }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(c.ok))
+                Text(
+                    text = "♫ ${np.title} · ${np.appName}",
+                    style = COUITheme.textStyles.caption,
+                    color = c.textDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         Spacer(Modifier.height(if (isCover) 10.dp else 14.dp))
 

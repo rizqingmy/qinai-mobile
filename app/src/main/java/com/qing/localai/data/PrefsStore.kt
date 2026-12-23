@@ -17,6 +17,8 @@ class PrefsStore(context: Context) {
         val backendName = prefs.getString(KEY_BACKEND, EngineBackend.ON_DEVICE_JNI.name) ?: EngineBackend.ON_DEVICE_JNI.name
 
         return QingSettings(
+            userName = prefs.getString(KEY_USER_NAME, "Traveler")?.takeIf { it.isNotBlank() } ?: "Traveler",
+            userStatus = prefs.getString(KEY_USER_STATUS, "Online · Ready to chat") ?: "Online · Ready to chat",
             uiLook = runCatching { QinLook.valueOf(lookName) }.getOrDefault(QinLook.COLOROS_GLASS),
             themeMode = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.DARK),
             amoledDark = prefs.getBoolean(KEY_AMOLED, false),
@@ -50,6 +52,8 @@ class PrefsStore(context: Context) {
 
     fun saveSettings(s: QingSettings) {
         prefs.edit()
+            .putString(KEY_USER_NAME, s.userName)
+            .putString(KEY_USER_STATUS, s.userStatus)
             .putString(KEY_LOOK, s.uiLook.name)
             .putString(KEY_THEME, s.themeMode.name)
             .putBoolean(KEY_AMOLED, s.amoledDark)
@@ -107,6 +111,8 @@ class PrefsStore(context: Context) {
     }
 
     private companion object {
+        const val KEY_USER_NAME = "user_name"
+        const val KEY_USER_STATUS = "user_status"
         const val KEY_LOOK = "ui_look"
         const val KEY_THEME = "theme_mode"
         const val KEY_AMOLED = "amoled_dark"

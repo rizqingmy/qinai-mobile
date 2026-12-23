@@ -71,6 +71,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
 
 @Composable
 fun SettingsScreen(
@@ -125,6 +126,7 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .overScrollVertical()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -172,13 +174,13 @@ fun SettingsScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "QinAi",
+                            text = s.userName,
                             style = COUITheme.textStyles.headlineXS.copy(fontWeight = FontWeight.SemiBold),
                             color = c.text,
                         )
                         Text(
                             text = state.githubUser?.let { "@${it.login} · v${BuildConfig.VERSION_NAME}" }
-                                ?: "v${BuildConfig.VERSION_NAME} · Local & Cloud AI",
+                                ?: "QinAi v${BuildConfig.VERSION_NAME} · Local & Cloud AI",
                             style = COUITheme.textStyles.bodyS,
                             color = c.textDim,
                         )
@@ -197,14 +199,31 @@ fun SettingsScreen(
                     }
                 }
 
-                // 1. Account & Dedicated OTA Page
-                QinSettingsGroup(title = "GitHub & Software Update") {
+                // 1. Account, Permissions & Dedicated OTA Page
+                QinSettingsGroup(title = "GitHub, Music Status & Updates") {
                     QinSettingsRow(
                         title = "GitHub Access (API Key)",
-                        subtitle = state.githubUser?.let { "Connected as @${it.login}" } ?: "Add a Personal Access Token for repos & private OTA",
+                        subtitle = state.githubUser?.let { "Connected as @${it.login}" } ?: "Add a Personal Access Token for GitHub repos",
                         leading = { Icon(COUIIcons.Link, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
                         showChevron = true,
                         onClick = onOpenGitHub,
+                    )
+                    QinSettingsRow(
+                        title = "Now Playing Music Status",
+                        subtitle = when {
+                            state.nowPlaying != null -> "Active: ${state.nowPlaying!!.title} (${state.nowPlaying!!.appName})"
+                            state.hasNowPlayingAccess -> "Linked · Play music to show Discord-style status"
+                            else -> "Tap to grant Notification Access for Spotify / YT Music"
+                        },
+                        trailing = {
+                            Text(
+                                text = if (state.hasNowPlayingAccess) "Linked" else "Enable",
+                                style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (state.hasNowPlayingAccess) c.ok else c.accent,
+                            )
+                        },
+                        showChevron = true,
+                        onClick = { state.openNowPlayingSettings() },
                     )
                     val otaSubtitle = when (val st = state.otaState) {
                         is OtaState.Available -> "${st.release.tag} is available — tap to view"
@@ -235,7 +254,7 @@ fun SettingsScreen(
                         subtitle = if (s.powerSavingMode) {
                             "ON · Frosted blur, motion-blur transitions & sprite animations disabled"
                         } else {
-                            "OFF · Full ColorOS 17 frosted blur & smooth motion-blur transitions"
+                            "OFF · Full ColorOS 17 frosted blur & bouncy transitions"
                         },
                         trailing = {
                             Switch(
@@ -244,39 +263,85 @@ fun SettingsScreen(
                             )
                         },
                     )
-                    QinSettingsRow(
-                        title = "Visual Style",
-                        subtitle = s.uiLook.subtitle,
-                        leading = { Icon(COUIIcons.Theme, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
-                        trailing = {
+
+                    // Direct tappable Theme Style Picker
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (c.isGlass && !s.powerSavingMode) c.surface.copy(alpha = 0.76f) else c.surface)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(COUIIcons.Theme, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                             Text(
-                                text = s.uiLook.label,
-                                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
-                                color = c.accent,
+                                text = "Visual Style · ${s.uiLook.label}",
+                                style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.Medium),
+                                color = c.text,
                             )
-                        },
-                        onClick = {
-                            val entries = QinLook.entries
-                            val next = entries[(entries.indexOf(s.uiLook) + 1) % entries.size]
-                            state.updateSettings { it.copy(uiLook = next) }
-                        },
-                    )
-                    QinSettingsRow(
-                        title = "Theme Mode",
-                        subtitle = "Tap to cycle System / Light / Dark",
-                        trailing = {
-                            Text(
-                                text = s.themeMode.label,
-                                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
-                                color = c.textDim,
-                            )
-                        },
-                        onClick = {
-                            val vals = ThemeMode.entries
-                            val next = vals[(vals.indexOf(s.themeMode) + 1) % vals.size]
-                            state.updateSettings { it.copy(themeMode = next) }
-                        },
-                    )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val styles = listOf(
+                                QinLook.COLOROS_GLASS,
+                                QinLook.KEQING_LAVENDER,
+                                QinLook.PAPER,
+                                QinLook.NIGHT_SKY,
+                            ) + if (!s.customThemeJson.isNullOrBlank()) listOf(QinLook.CUSTOM) else emptyList()
+
+                            styles.forEach { look ->
+                                val selected = s.uiLook == look
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (selected) c.accent else c.surfaceHigh)
+                                        .border(1.dp, if (selected) c.accent else c.border, CircleShape)
+                                        .clickable {
+                                            state.updateSettings { it.copy(uiLook = look) }
+                                        }
+                                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = look.label,
+                                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) c.onAccent else c.text,
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = s.themeMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CircleShape)
+                                        .background(if (selected) c.text else c.surfaceHigh)
+                                        .border(1.dp, if (selected) c.text else c.border, CircleShape)
+                                        .clickable { state.updateSettings { it.copy(themeMode = mode) } }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) c.bg else c.textDim,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     QinSettingsRow(
                         title = "Import Single-File Theme (.json)",
                         subtitle = if (s.customThemeJson != null && s.uiLook == QinLook.CUSTOM) {

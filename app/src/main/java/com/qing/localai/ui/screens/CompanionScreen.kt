@@ -50,6 +50,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Copy
 import io.github.suqi8.coui.kmp.icon.extended.Import
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
 
 /**
  * Companion Mode: Embedded VTuber 3D AI Server (VRM / GLB / PMX)
@@ -121,10 +122,32 @@ fun CompanionScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .overScrollVertical()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                state.statusMessage?.let { msg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.surface.copy(alpha = 0.88f))
+                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(msg, style = COUITheme.textStyles.bodyS, color = c.text, modifier = Modifier.weight(1f))
+                        Text(
+                            text = "OK",
+                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.accent,
+                            modifier = Modifier.clickable { state.statusMessage = null },
+                        )
+                    }
+                }
+
                 // Live Avatar Preview Stage
                 Box(
                     modifier = Modifier
@@ -140,15 +163,17 @@ fun CompanionScreen(
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
                                 WebView(ctx).apply {
+                                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.allowFileAccess = true
+                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     webViewClient = WebViewClient()
                                     loadUrl(localPreviewUrl)
                                 }
                             },
                             update = { view ->
-                                if (view.url != localPreviewUrl) {
+                                if (view.url.isNullOrBlank()) {
                                     view.loadUrl(localPreviewUrl)
                                 }
                             },

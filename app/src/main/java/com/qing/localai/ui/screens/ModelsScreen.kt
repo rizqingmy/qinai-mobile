@@ -43,6 +43,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.File
 import io.github.suqi8.coui.kmp.icon.extended.Import
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
 
 @Composable
 fun ModelsScreen(
@@ -88,6 +89,7 @@ fun ModelsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .overScrollVertical()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
