@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -368,7 +369,13 @@ private fun QinHomeHero(
             "At your service, $userName!\nDrop a bug, an idea, or a roleplay scene.",
         )
     }
-    val quote = heroQuotes[Math.floorMod(state.heroQuoteIndex, heroQuotes.size)]
+    var savedQuoteIndex by rememberSaveable { mutableIntStateOf(state.heroQuoteIndex) }
+    androidx.compose.runtime.LaunchedEffect(state.heroQuoteIndex) {
+        if (state.heroQuoteIndex != savedQuoteIndex) {
+            savedQuoteIndex = state.heroQuoteIndex
+        }
+    }
+    val quote = heroQuotes[Math.floorMod(savedQuoteIndex, heroQuotes.size)]
 
     Column(
         modifier = Modifier

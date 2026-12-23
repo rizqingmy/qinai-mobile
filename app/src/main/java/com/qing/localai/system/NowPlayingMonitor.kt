@@ -45,16 +45,28 @@ data class NowPlayingInfo(
 }
 
 object NowPlayingMonitor {
-    fun hasNotificationAccess(context: Context): Boolean {
-        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
-        return enabled.contains(context.packageName, ignoreCase = true)
-    }
+    fun hasNotificationAccess(context: Context): Boolean = runCatching {
+        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+            ?: return false
+        enabled.contains(context.packageName, ignoreCase = true)
+    }.getOrDefault(false)
 
     fun openNotificationAccessSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.isSuccess
+        if (!opened) {
+            runCatching {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.fromParts("package", context.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
         }
-        runCatching { context.startActivity(intent) }
     }
 
     fun readNowPlaying(context: Context): NowPlayingInfo? {
@@ -94,9 +106,16 @@ object NowPlayingMonitor {
                 basePos
             }
 
-            val art = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val rawArt = runCatching {
+                meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                    ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            }.getOrNull()
+            val art = rawArt?.let { bmp ->
+                runCatching {
+                    if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+                }.getOrNull()
+            }
 
             val appName = resolveAppLabel(context, picked.packageName)
 

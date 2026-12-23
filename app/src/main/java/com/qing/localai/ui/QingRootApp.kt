@@ -181,24 +181,6 @@ private fun QinMainShell(
         label = "coui_drawer_spring",
     )
 
-    // Motion-blur pulse when navigating between pages (skipped in Power Saving Mode)
-    val motionBlurDp = remember { Animatable(0f) }
-    var lastTab by remember { mutableIntStateOf(state.selectedTab) }
-    LaunchedEffect(state.selectedTab, powerSaving) {
-        if (state.selectedTab != lastTab) {
-            lastTab = state.selectedTab
-            if (!powerSaving) {
-                motionBlurDp.snapTo(7f)
-                motionBlurDp.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                )
-            } else {
-                motionBlurDp.snapTo(0f)
-            }
-        }
-    }
-
     CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
         Box(modifier = modifier.fillMaxSize().background(c.bg)) {
             // Main Screen Layer with ColorOS 17 backdrop capture + bouncy spring transitions
@@ -214,17 +196,7 @@ private fun QinMainShell(
                             scaleY = sc
                         }
                     }
-                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                    .then(
-                        if (!powerSaving && motionBlurDp.value > 0.25f) {
-                            Modifier.blur(
-                                radius = motionBlurDp.value.dp,
-                                edgeTreatment = BlurredEdgeTreatment.Unbounded,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
             ) {
                 AnimatedContent(
                     targetState = state.selectedTab,
@@ -363,16 +335,26 @@ private fun QinDrawerSheet(
     var editingProfile by remember { mutableStateOf(false) }
     var nameDraft by remember(state.settings.userName) { mutableStateOf(state.settings.userName) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .qinGlassSurface(shape = drawerShape, baseColor = c.surface, blurRadiusPx = 48f, glassAlpha = 0.84f)
-            .border(1.dp, c.border, drawerShape)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(drawerShape)
+            .border(1.dp, c.border, drawerShape),
     ) {
+        // Frosted glass backdrop rendered strictly BEHIND drawer content
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .qinGlassSurface(shape = drawerShape, baseColor = c.surface, blurRadiusPx = 48f, glassAlpha = 0.84f),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         // Profile Header Card (Editable User Name)
         Column(
             modifier = Modifier
@@ -594,6 +576,7 @@ private fun QinDrawerSheet(
                     color = c.onAccent,
                 )
             }
+        }
         }
     }
 }

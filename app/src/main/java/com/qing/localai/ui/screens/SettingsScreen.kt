@@ -208,10 +208,11 @@ fun SettingsScreen(
                         showChevron = true,
                         onClick = onOpenGitHub,
                     )
+                    val np = state.nowPlaying
                     QinSettingsRow(
                         title = "Now Playing Music Status",
                         subtitle = when {
-                            state.nowPlaying != null -> "Active: ${state.nowPlaying!!.title} (${state.nowPlaying!!.appName})"
+                            np != null -> "Active: ${np.title} (${np.appName})"
                             state.hasNowPlayingAccess -> "Linked · Play music to show Discord-style status"
                             else -> "Tap to grant Notification Access for Spotify / YT Music"
                         },
