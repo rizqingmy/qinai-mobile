@@ -76,10 +76,16 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.Copy
 import io.github.suqi8.coui.kmp.icon.extended.Create
+import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
 import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
+import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.File
+import io.github.suqi8.coui.kmp.icon.extended.Image
+import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.ListView
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Send
@@ -93,6 +99,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(
     state: QingAppState,
+    onPickPhoto: () -> Unit = {},
+    onPickFile: () -> Unit = {},
+    onOpenRemote: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
@@ -321,6 +330,50 @@ fun ChatScreen(
                 }
             }
 
+            var showPlusMenu by remember { mutableStateOf(false) }
+
+            // Floating "+" Actions Popup Menu (anchored right above the composer)
+            AnimatedVisibility(
+                visible = showPlusMenu,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(120)),
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(220.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(c.surfaceHigh.copy(alpha = 0.96f))
+                        .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                        .padding(vertical = 6.dp),
+                ) {
+                    ComposerMenuRow("Photos", COUIIcons.Image) {
+                        showPlusMenu = false
+                        onPickPhoto()
+                    }
+                    ComposerMenuRow("Files", COUIIcons.File) {
+                        showPlusMenu = false
+                        onPickFile()
+                    }
+                    ComposerMenuRow("Models", COUIIcons.Download) {
+                        showPlusMenu = false
+                        state.selectedTab = 2
+                    }
+                    ComposerMenuRow("Roleplay", COUIIcons.Contacts) {
+                        showPlusMenu = false
+                        state.selectedTab = 1
+                    }
+                    ComposerMenuRow("Companion 3D", COUIIcons.Favorites) {
+                        showPlusMenu = false
+                        state.selectedTab = 5
+                    }
+                    ComposerMenuRow("Remote Actions", COUIIcons.Link) {
+                        showPlusMenu = false
+                        onOpenRemote()
+                    }
+                }
+            }
+
             // Morphing Bottom Composer
             Cl0udlyComposer(
                 value = state.inputText,
@@ -334,9 +387,10 @@ fun ChatScreen(
                 },
                 onPlusClick = {
                     haptic(CouiHapticEffect.Switch)
-                    state.selectedTab = if (state.chatMode == ChatMode.ROLEPLAY) 1 else 2
+                    showPlusMenu = !showPlusMenu
                 },
                 onSend = {
+                    showPlusMenu = false
                     haptic(CouiHapticEffect.Switch)
                     state.sendMessage(isCompactScreen = isCover)
                 },
@@ -346,6 +400,30 @@ fun ChatScreen(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun ComposerMenuRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    val c = LocalQinColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = c.text, modifier = Modifier.size(19.dp))
+        Text(
+            text = label,
+            style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.Medium),
+            color = c.text,
+        )
     }
 }
 

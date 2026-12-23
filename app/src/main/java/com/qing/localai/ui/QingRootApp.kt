@@ -159,6 +159,7 @@ private fun QinMainShell(
         when {
             state.showUsageOverlay -> state.showUsageOverlay = false
             state.showNavDrawer -> state.showNavDrawer = false
+            state.selectedTab == 3 && state.settingsSection != null -> state.settingsSection = null
             state.selectedTab == 4 || state.selectedTab == 6 -> state.selectedTab = 3
             else -> state.selectedTab = 0
         }
@@ -212,7 +213,15 @@ private fun QinMainShell(
                     label = "qin_screen_transition",
                 ) { tab ->
                     when (tab) {
-                        0 -> com.qing.localai.ui.screens.ChatScreen(state = state)
+                        0 -> com.qing.localai.ui.screens.ChatScreen(
+                            state = state,
+                            onPickPhoto = onPickCustomSprite,
+                            onPickFile = onPickLocalGguf,
+                            onOpenRemote = {
+                                state.settingsSection = "remote"
+                                state.selectedTab = 3
+                            },
+                        )
                         1 -> com.qing.localai.ui.screens.CharactersScreen(
                             state = state,
                             onBack = { state.selectedTab = 0 },
@@ -224,7 +233,11 @@ private fun QinMainShell(
                         )
                         3 -> com.qing.localai.ui.screens.SettingsScreen(
                             state = state,
-                            onBack = { state.selectedTab = 0 },
+                            onBack = {
+                                state.settingsSection = null
+                                state.selectedTab = 0
+                            },
+                            onOpenProfile = { state.selectedTab = 7 },
                             onOpenGitHub = { state.selectedTab = 4 },
                             onOpenOta = { state.selectedTab = 6 },
                             onPickCustomSprite = onPickCustomSprite,
@@ -248,8 +261,19 @@ private fun QinMainShell(
                         7 -> com.qing.localai.ui.screens.ProfileScreen(
                             state = state,
                             onBack = { state.selectedTab = 0 },
-                            onOpenGitHub = { state.selectedTab = 4 },
-                            onOpenSettings = { state.selectedTab = 3 },
+                            onEditProfile = {
+                                state.settingsSection = "profile"
+                                state.selectedTab = 3
+                            },
+                            onOpenCompanion = { state.selectedTab = 5 },
+                            onOpenRemote = {
+                                state.settingsSection = "remote"
+                                state.selectedTab = 3
+                            },
+                            onOpenSettings = {
+                                state.settingsSection = null
+                                state.selectedTab = 3
+                            },
                         )
                     }
                 }
@@ -460,10 +484,11 @@ private fun QinDrawerSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "Tap to open Profile & change name",
+                        text = state.settings.userStatus.ifBlank { "Online" },
                         style = COUITheme.textStyles.caption,
-                        color = c.accent,
+                        color = c.textDim,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Icon(

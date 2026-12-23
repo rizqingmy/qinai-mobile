@@ -19,6 +19,9 @@ class PrefsStore(context: Context) {
         return QingSettings(
             userName = prefs.getString(KEY_USER_NAME, "Traveler")?.takeIf { it.isNotBlank() } ?: "Traveler",
             userStatus = prefs.getString(KEY_USER_STATUS, "Online · Ready to chat") ?: "Online · Ready to chat",
+            settingsGridView = prefs.getBoolean(KEY_SETTINGS_GRID, true),
+            remoteServerUrl = prefs.getString(KEY_REMOTE_URL, "") ?: "",
+            remoteAuthToken = prefs.getString(KEY_REMOTE_TOKEN, "") ?: "",
             uiLook = runCatching { QinLook.valueOf(lookName) }.getOrDefault(QinLook.COLOROS_GLASS),
             themeMode = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.DARK),
             amoledDark = prefs.getBoolean(KEY_AMOLED, false),
@@ -54,6 +57,9 @@ class PrefsStore(context: Context) {
         prefs.edit()
             .putString(KEY_USER_NAME, s.userName)
             .putString(KEY_USER_STATUS, s.userStatus)
+            .putBoolean(KEY_SETTINGS_GRID, s.settingsGridView)
+            .putString(KEY_REMOTE_URL, s.remoteServerUrl)
+            .putString(KEY_REMOTE_TOKEN, s.remoteAuthToken)
             .putString(KEY_LOOK, s.uiLook.name)
             .putString(KEY_THEME, s.themeMode.name)
             .putBoolean(KEY_AMOLED, s.amoledDark)
@@ -113,6 +119,9 @@ class PrefsStore(context: Context) {
     private companion object {
         const val KEY_USER_NAME = "user_name"
         const val KEY_USER_STATUS = "user_status"
+        const val KEY_SETTINGS_GRID = "settings_grid_view"
+        const val KEY_REMOTE_URL = "remote_server_url"
+        const val KEY_REMOTE_TOKEN = "remote_auth_token"
         const val KEY_LOOK = "ui_look"
         const val KEY_THEME = "theme_mode"
         const val KEY_AMOLED = "amoled_dark"

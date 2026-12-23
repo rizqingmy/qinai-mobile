@@ -64,11 +64,17 @@ class QingAppState(
     private var generationJob: Job? = null
     private var downloadJob: Job? = null
 
-    // Navigation: 0=Chat, 1=Roleplay, 2=Models, 3=Settings, 4=GitHub, 5=Companion, 6=OTA Update
+    // Navigation: 0=Chat, 1=Roleplay, 2=Models, 3=Settings, 4=GitHub, 5=Companion, 6=OTA Update, 7=Profile
     var selectedTab by mutableIntStateOf(0)
+    var settingsSection by mutableStateOf<String?>(null)
     var showNavDrawer by mutableStateOf(false)
     var showUsageOverlay by mutableStateOf(false)
     var otaDismissedToPill by mutableStateOf(false)
+
+    // Antigravity Remote Control state
+    var remoteBusy by mutableStateOf(false)
+    var remoteResponse by mutableStateOf("")
+    var remoteConnected by mutableStateOf(false)
 
     var settings by mutableStateOf(prefs.loadSettings())
         private set
@@ -202,6 +208,80 @@ class QingAppState(
     fun mediaToggleRepeat() {
         mediaRepeatOn = !mediaRepeatOn
         NowPlayingMonitor.triggerCustomOrMediaKey(appContext, "repeat")
+    }
+
+    fun pingRemoteEndpoint() {
+        val url = settings.remoteServerUrl.trim()
+        if (url.isBlank()) {
+            remoteResponse = "Set a Remote Endpoint URL first."
+            return
+        }
+        remoteBusy = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        if (settings.remoteAuthToken.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer ${settings.remoteAuthToken}")
+                        }
+                    }
+                    val code = conn.responseCode
+                    val body = runCatching {
+                        (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    }.getOrDefault("")
+                    conn.disconnect()
+                    "HTTP $code · ${body.take(180).ifBlank { "Connected" }}"
+                }
+            }
+            remoteConnected = res.isSuccess
+            remoteResponse = res.fold(
+                onSuccess = { "OK: $it" },
+                onFailure = { "Reach failed: ${it.message}" },
+            )
+            remoteBusy = false
+        }
+    }
+
+    fun sendRemoteCommand(command: String) {
+        val url = settings.remoteServerUrl.trim()
+        if (url.isBlank()) {
+            remoteResponse = "Set a Remote Endpoint URL first."
+            return
+        }
+        remoteBusy = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val escaped = command.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                    val payload = """{"command":"$escaped","prompt":"$escaped","source":"qinai-mobile"}"""
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 8000
+                        readTimeout = 20000
+                        setRequestProperty("Content-Type", "application/json")
+                        if (settings.remoteAuthToken.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer ${settings.remoteAuthToken}")
+                        }
+                        outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    }
+                    val code = conn.responseCode
+                    val body = runCatching {
+                        (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    }.getOrDefault("")
+                    conn.disconnect()
+                    "HTTP $code\n${body.take(600).ifBlank { "Command delivered." }}"
+                }
+            }
+            remoteResponse = res.fold(
+                onSuccess = { it },
+                onFailure = { "Send failed: ${it.message}" },
+            )
+            remoteBusy = false
+        }
     }
 
     fun rollHeroQuote() {

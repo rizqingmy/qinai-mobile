@@ -1,5 +1,6 @@
 package com.qing.localai.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,25 +20,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,71 +49,80 @@ import com.qing.localai.R
 import com.qing.localai.state.QingAppState
 import com.qing.localai.system.NowPlayingInfo
 import com.qing.localai.ui.components.CircleChromeButton
-import com.qing.localai.ui.components.NightSkyBackdrop
-import com.qing.localai.ui.components.QinButtonStyle
-import com.qing.localai.ui.components.QinPillButton
-import com.qing.localai.ui.components.QinSettingsGroup
-import com.qing.localai.ui.components.QinSettingsRow
 import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 
 /**
- * MochyMusic-inspired frosted glass Profile Page with:
- * - Prominent Display Name & Bio editor
- * - Blurred Album-Art Now Playing player with Shuffle / Prev / Play-Pause / Next / Repeat
- * - Activity stats & GitHub link
+ * MochyMusic-inspired Profile Page:
+ * - Subtle dot-matrix background
+ * - Centered circular avatar, bold display name, bio, and "+ Edit profile" pill -> Settings > Profile
+ * - 2-column stat cards, 2-column Actions cards, and clean "Now Playing" blurred player (zero emojis!)
  */
 @Composable
 fun ProfileScreen(
     state: QingAppState,
     onBack: () -> Unit,
-    onOpenGitHub: () -> Unit,
+    onEditProfile: () -> Unit,
+    onOpenCompanion: () -> Unit,
+    onOpenRemote: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
-    var nameDraft by remember(state.settings.userName) { mutableStateOf(state.settings.userName) }
-    var statusDraft by remember(state.settings.userStatus) { mutableStateOf(state.settings.userStatus) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(c.bg),
     ) {
-        NightSkyBackdrop()
+        // Subtle MochyMusic dot-matrix backdrop
+        if (!powerSaving) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val step = 22.dp.toPx()
+                val dotColor = c.textMuted.copy(alpha = if (c.isDark) 0.14f else 0.16f)
+                var y = step
+                while (y < size.height) {
+                    var x = step
+                    while (x < size.width) {
+                        drawCircle(dotColor, radius = 1.2.dp.toPx(), center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .navigationBarsPadding(),
         ) {
+            // Top bar (Back + Settings gear)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircleChromeButton(onClick = onBack) {
                     Icon(COUIIcons.Back, contentDescription = "Back", tint = c.text, modifier = Modifier.size(20.dp))
                 }
-                Text(
-                    text = "Profile",
-                    style = COUITheme.textStyles.headlineS.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.text,
-                    modifier = Modifier.weight(1f),
-                )
+                CircleChromeButton(onClick = onOpenSettings) {
+                    Icon(COUIIcons.Settings, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(20.dp))
+                }
             }
 
             Column(
@@ -119,172 +130,146 @@ fun ProfileScreen(
                     .fillMaxSize()
                     .overScrollVertical()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                state.statusMessage?.let { msg ->
-                    Row(
+                // Centered MochyMusic Avatar + Name + Bio + "+ Edit profile" pill
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.qinai_icon),
+                        contentDescription = "Profile Avatar",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface.copy(alpha = 0.88f))
-                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, c.accent.copy(alpha = 0.7f), CircleShape),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = state.settings.userName,
+                        style = COUITheme.textStyles.headlineM.copy(fontWeight = FontWeight.Bold, fontSize = 26.sp),
+                        color = c.text,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = state.settings.userStatus.ifBlank { "Online" },
+                        style = COUITheme.textStyles.bodyS,
+                        color = c.textDim,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(msg, style = COUITheme.textStyles.bodyS, color = c.text, modifier = Modifier.weight(1f))
                         Text(
-                            text = "OK",
-                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.accent,
-                            modifier = Modifier.clickable { state.statusMessage = null },
+                            text = "${state.chatSessions.size} chats",
+                            style = COUITheme.textStyles.caption,
+                            color = c.textMuted,
+                        )
+                        Text("·", style = COUITheme.textStyles.caption, color = c.textMuted)
+                        Text(
+                            text = state.githubUser?.let { "@${it.login}" } ?: "v${BuildConfig.VERSION_NAME}",
+                            style = COUITheme.textStyles.caption,
+                            color = c.textMuted,
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.surfaceHigh)
+                            .border(1.dp, c.border, CircleShape)
+                            .clickable(onClick = onEditProfile)
+                            .padding(horizontal = 18.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(COUIIcons.Add, contentDescription = null, tint = c.text, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = "Edit profile",
+                            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.text,
                         )
                     }
                 }
 
-                // MochyMusic-style Hero Banner Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    c.accent.copy(alpha = 0.28f),
-                                    c.surfaceHigh.copy(alpha = 0.92f),
-                                    c.surface.copy(alpha = 0.95f),
-                                ),
-                            ),
-                        )
-                        .border(1.dp, c.border, RoundedCornerShape(26.dp))
-                        .padding(18.dp),
+                // 2-Column Stat Cards (MochyMusic style)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.qinai_icon),
-                                contentDescription = "Avatar",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .border(2.dp, c.accent, CircleShape),
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = state.settings.userName,
-                                    style = COUITheme.textStyles.headlineS.copy(fontWeight = FontWeight.Bold),
-                                    color = c.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = state.settings.userStatus,
-                                    style = COUITheme.textStyles.bodyS,
-                                    color = c.textDim,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = state.githubUser?.let { "github.com/${it.login}" }
-                                        ?: "QinAi v${BuildConfig.VERSION_NAME}",
-                                    style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
-                                    color = c.accent,
-                                )
-                            }
-                        }
-
-                        // Stats pills row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ProfileStatPill("Chats", "${state.chatSessions.size}", Modifier.weight(1f))
-                            ProfileStatPill("Companion", state.activeCharacter.name, Modifier.weight(1f))
-                            ProfileStatPill("RAM Free", "${state.ramSnapshot.availableMb}M", Modifier.weight(1f))
-                        }
-                    }
-                }
-
-                // Clear, Easy-to-Find Name & Status Editor
-                QinSettingsGroup(title = "Change Name & Bio") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.surface.copy(alpha = if (c.isGlass && !powerSaving) 0.78f else 1f))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ProfileInputBox(
-                            label = "Display Name",
-                            value = nameDraft,
-                            onValueChange = { nameDraft = it },
-                            placeholder = "Enter your name (e.g. Rizqing)",
-                        )
-                        ProfileInputBox(
-                            label = "Status / Bio",
-                            value = statusDraft,
-                            onValueChange = { statusDraft = it },
-                            placeholder = "Listening to music · Coding late",
-                        )
-                        QinPillButton(
-                            text = "Save Name & Profile",
-                            style = QinButtonStyle.Accent,
-                            onClick = {
-                                val cleanName = nameDraft.trim().ifBlank { "Traveler" }
-                                val cleanStatus = statusDraft.trim().ifBlank { "Online · Ready to chat" }
-                                state.updateSettings { it.copy(userName = cleanName, userStatus = cleanStatus) }
-                                state.statusMessage = "Profile updated to $cleanName!"
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                // Blurred Now Playing Music Player Card
-                QinSettingsGroup(title = "Now Playing (MochyMusic / Spotify / YT)") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.surface)
-                            .padding(12.dp),
-                    ) {
-                        BlurredNowPlayingPlayer(
-                            info = state.nowPlaying,
-                            hasPermission = state.hasNowPlayingAccess,
-                            shuffleOn = state.mediaShuffleOn,
-                            repeatOn = state.mediaRepeatOn,
-                            powerSaving = powerSaving,
-                            onRequestPermission = { state.openNowPlayingSettings() },
-                            onPrev = { state.mediaPrevious() },
-                            onPlayPause = { state.mediaPlayPause() },
-                            onNext = { state.mediaNext() },
-                            onShuffle = { state.mediaToggleShuffle() },
-                            onRepeat = { state.mediaToggleRepeat() },
-                        )
-                    }
-                }
-
-                // Connections & Preferences
-                QinSettingsGroup(title = "Connections") {
-                    QinSettingsRow(
-                        title = "GitHub Account",
-                        subtitle = state.githubUser?.let { "Connected as @${it.login} (${it.publicRepos} repos)" }
-                            ?: "Connect your GitHub API key",
-                        leading = { Icon(COUIIcons.Link, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
-                        showChevron = true,
-                        onClick = onOpenGitHub,
+                    MochyStatCard(
+                        label = "active companion",
+                        value = state.activeCharacter.name,
+                        modifier = Modifier.weight(1f),
                     )
-                    QinSettingsRow(
-                        title = "App Settings & Themes",
-                        subtitle = "ColorOS 17 Glass, Cloud API, OTA & Single-File Themes",
-                        leading = { Icon(COUIIcons.Settings, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
-                        showChevron = true,
-                        onClick = onOpenSettings,
+                    MochyStatCard(
+                        label = "memory free",
+                        value = "${state.ramSnapshot.availableMb} MB",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                // Actions Section (2-Column MochyMusic Action Tiles)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Actions",
+                        style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MochyActionTile(
+                            title = "Companion\n3D Stage",
+                            icon = { Icon(COUIIcons.Favorites, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
+                            onClick = onOpenCompanion,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MochyActionTile(
+                            title = "Antigravity\nRemote",
+                            icon = { Icon(COUIIcons.Link, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
+                            onClick = onOpenRemote,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Clean "Now Playing" Section (no app list clutter!)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Now Playing",
+                        style = COUITheme.textStyles.bodyM.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    BlurredNowPlayingPlayer(
+                        info = state.nowPlaying,
+                        hasPermission = state.hasNowPlayingAccess,
+                        shuffleOn = state.mediaShuffleOn,
+                        repeatOn = state.mediaRepeatOn,
+                        powerSaving = powerSaving,
+                        onRequestPermission = { state.openNowPlayingSettings() },
+                        onPrev = { state.mediaPrevious() },
+                        onPlayPause = { state.mediaPlayPause() },
+                        onNext = { state.mediaNext() },
+                        onShuffle = { state.mediaToggleShuffle() },
+                        onRepeat = { state.mediaToggleRepeat() },
                     )
                 }
 
@@ -294,6 +279,68 @@ fun ProfileScreen(
     }
 }
 
+@Composable
+private fun MochyStatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            style = COUITheme.textStyles.caption,
+            color = c.textDim,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = COUITheme.textStyles.headlineS.copy(fontWeight = FontWeight.Bold, fontSize = 21.sp),
+            color = c.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MochyActionTile(
+    title: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        icon()
+        Text(
+            text = title,
+            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium, lineHeight = 18.sp),
+            color = c.text,
+            maxLines = 2,
+        )
+    }
+}
+
+/**
+ * Blurred Album-Artwork Now Playing card with crisp vector playback icons (zero emojis!).
+ */
 @Composable
 fun BlurredNowPlayingPlayer(
     info: NowPlayingInfo?,
@@ -323,7 +370,7 @@ fun BlurredNowPlayingPlayer(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = if (hasPermission) "♫ No music playing right now" else "♫ Enable Now Playing Status",
+                text = if (hasPermission) "Now Playing · Idle" else "Enable Now Playing",
                 style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
                 color = c.textDim,
             )
@@ -346,7 +393,6 @@ fun BlurredNowPlayingPlayer(
             .background(c.surfaceHigh)
             .border(1.dp, c.border, cardShape),
     ) {
-        // Blurred album artwork backdrop (MochyMusic / ColorOS 17 glow!)
         if (info.artwork != null && !powerSaving) {
             Image(
                 bitmap = info.artwork.asImageBitmap(),
@@ -377,7 +423,7 @@ fun BlurredNowPlayingPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -385,7 +431,7 @@ fun BlurredNowPlayingPlayer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (info.isPlaying) "Listening to ${info.appName}" else "Paused · ${info.appName}",
+                    text = if (info.isPlaying) "Now Playing · ${info.appName}" else "Paused · ${info.appName}",
                     style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = if (info.isPlaying) c.ok else fgDim,
                     maxLines = 1,
@@ -422,7 +468,7 @@ fun BlurredNowPlayingPlayer(
                             .background(c.accent.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("♫", color = c.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        MediaNoteVector(color = c.accent, modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -479,116 +525,182 @@ fun BlurredNowPlayingPlayer(
                 }
             }
 
-            // Playback Transport Controls: Shuffle · Prev · Play/Pause · Next · Repeat
+            // Crisp Custom Rounded Vector Playback Controls (zero emojis!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PlayerControlButton("🔀", active = shuffleOn, fg = fg, accent = c.accent, onClick = onShuffle)
-                PlayerControlButton("⏮", active = false, fg = fg, accent = c.accent, onClick = onPrev)
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (shuffleOn) c.accent.copy(alpha = 0.25f) else Color.Transparent)
+                        .clickable(onClick = onShuffle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ShuffleVector(color = if (shuffleOn) c.accent else fg, modifier = Modifier.size(17.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onPrev),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SkipVector(forward = false, color = fg, modifier = Modifier.size(20.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(c.accent)
                         .clickable(onClick = onPlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (info.isPlaying) "⏸" else "▶",
-                        color = c.onAccent,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (info.isPlaying) {
+                        PauseVector(color = c.onAccent, modifier = Modifier.size(18.dp))
+                    } else {
+                        PlayVector(color = c.onAccent, modifier = Modifier.size(18.dp))
+                    }
                 }
-                PlayerControlButton("⏭", active = false, fg = fg, accent = c.accent, onClick = onNext)
-                PlayerControlButton("🔁", active = repeatOn, fg = fg, accent = c.accent, onClick = onRepeat)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onNext),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SkipVector(forward = true, color = fg, modifier = Modifier.size(20.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (repeatOn) c.accent.copy(alpha = 0.25f) else Color.Transparent)
+                        .clickable(onClick = onRepeat),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RepeatVector(color = if (repeatOn) c.accent else fg, modifier = Modifier.size(17.dp))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PlayerControlButton(
-    symbol: String,
-    active: Boolean,
-    fg: Color,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(if (active) accent.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            color = if (active) accent else fg,
-            fontSize = 15.sp,
-        )
-    }
-}
-
-@Composable
-private fun ProfileStatPill(label: String, value: String, modifier: Modifier = Modifier) {
-    val c = LocalQinColors.current
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(c.surface.copy(alpha = 0.72f))
-            .border(1.dp, c.border, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = value,
-            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Bold),
-            color = c.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = COUITheme.textStyles.caption,
-            color = c.textDim,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ProfileInputBox(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-) {
-    val c = LocalQinColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = COUITheme.textStyles.caption, color = c.textDim)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(c.surfaceHigh)
-                .border(1.dp, c.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-        ) {
-            if (value.isEmpty()) {
-                Text(placeholder, style = COUITheme.textStyles.bodyS, color = c.textMuted)
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = COUITheme.textStyles.bodyM.copy(color = c.text),
-                cursorBrush = SolidColor(c.accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
+private fun PlayVector(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val path = Path().apply {
+            moveTo(size.width * 0.24f, size.height * 0.14f)
+            lineTo(size.width * 0.86f, size.height * 0.50f)
+            lineTo(size.width * 0.24f, size.height * 0.86f)
+            close()
         }
+        drawPath(path, color = color)
+        drawPath(path, color = color, style = Stroke(width = size.width * 0.14f, join = StrokeJoin.Round, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun PauseVector(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val barW = size.width * 0.26f
+        val barH = size.height * 0.72f
+        val top = size.height * 0.14f
+        val r = CornerRadius(barW * 0.45f, barW * 0.45f)
+        drawRoundRect(color, Offset(size.width * 0.18f, top), Size(barW, barH), r)
+        drawRoundRect(color, Offset(size.width * 0.56f, top), Size(barW, barH), r)
+    }
+}
+
+@Composable
+private fun SkipVector(forward: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.10f, join = StrokeJoin.Round, cap = StrokeCap.Round)
+        fun drawTri(xStart: Float, xTip: Float) {
+            val p = Path().apply {
+                moveTo(xStart, h * 0.22f)
+                lineTo(xTip, h * 0.50f)
+                lineTo(xStart, h * 0.78f)
+                close()
+            }
+            drawPath(p, color = color)
+            drawPath(p, color = color, style = stroke)
+        }
+        if (forward) {
+            drawTri(w * 0.12f, w * 0.48f)
+            drawTri(w * 0.50f, w * 0.88f)
+        } else {
+            drawTri(w * 0.88f, w * 0.52f)
+            drawTri(w * 0.50f, w * 0.12f)
+        }
+    }
+}
+
+@Composable
+private fun ShuffleVector(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val st = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val p1 = Path().apply {
+            moveTo(w * 0.10f, h * 0.74f)
+            lineTo(w * 0.36f, h * 0.74f)
+            lineTo(w * 0.64f, h * 0.26f)
+            lineTo(w * 0.88f, h * 0.26f)
+        }
+        val p2 = Path().apply {
+            moveTo(w * 0.10f, h * 0.26f)
+            lineTo(w * 0.36f, h * 0.26f)
+            lineTo(w * 0.64f, h * 0.74f)
+            lineTo(w * 0.88f, h * 0.74f)
+        }
+        drawPath(p1, color, style = st)
+        drawPath(p2, color, style = st)
+        // Arrowheads
+        drawLine(color, Offset(w * 0.76f, h * 0.14f), Offset(w * 0.88f, h * 0.26f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.76f, h * 0.38f), Offset(w * 0.88f, h * 0.26f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.76f, h * 0.62f), Offset(w * 0.88f, h * 0.74f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.76f, h * 0.86f), Offset(w * 0.88f, h * 0.74f), st.width, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun RepeatVector(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val st = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val top = Path().apply {
+            moveTo(w * 0.14f, h * 0.44f)
+            lineTo(w * 0.14f, h * 0.28f)
+            lineTo(w * 0.82f, h * 0.28f)
+        }
+        val bot = Path().apply {
+            moveTo(w * 0.86f, h * 0.56f)
+            lineTo(w * 0.86f, h * 0.72f)
+            lineTo(w * 0.18f, h * 0.72f)
+        }
+        drawPath(top, color, style = st)
+        drawPath(bot, color, style = st)
+        drawLine(color, Offset(w * 0.70f, h * 0.16f), Offset(w * 0.84f, h * 0.28f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.70f, h * 0.40f), Offset(w * 0.84f, h * 0.28f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.30f, h * 0.60f), Offset(w * 0.16f, h * 0.72f), st.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.30f, h * 0.84f), Offset(w * 0.16f, h * 0.72f), st.width, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun MediaNoteVector(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val st = w * 0.12f
+        drawLine(color, Offset(w * 0.52f, h * 0.16f), Offset(w * 0.52f, h * 0.74f), st, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.52f, h * 0.16f), Offset(w * 0.84f, h * 0.26f), st, StrokeCap.Round)
+        drawCircle(color, radius = w * 0.18f, center = Offset(w * 0.38f, h * 0.74f))
     }
 }
