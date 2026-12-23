@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -40,16 +42,61 @@ import androidx.compose.ui.unit.sp
 import com.qing.localai.model.ChatMode
 import com.qing.localai.model.EngineBackend
 import com.qing.localai.model.RamSnapshot
+import com.qing.localai.ui.coui.LocalCouiBlurEnabled
+import com.qing.localai.ui.coui.LocalPageBackdrop
+import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.blur.MaterialBlendMode
+import io.github.suqi8.coui.kmp.blur.MaterialBlurStyle
+import io.github.suqi8.coui.kmp.blur.couiMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
 
 /**
- * Floating circular chrome button inspired by cl0udly-mobile's 48dp/44dp top bar controls.
+ * Applies ColorOS 17 frosted glass material blur when glass mode is active and Power Saving Mode is OFF.
+ * Automatically falls back to a clean solid surface in Power Saving Mode or non-glass themes.
+ */
+@Composable
+fun Modifier.qinGlassSurface(
+    shape: Shape,
+    baseColor: Color = LocalQinColors.current.surface,
+    blurRadiusPx: Float = 38f,
+    glassAlpha: Float = 0.74f,
+): Modifier {
+    val c = LocalQinColors.current
+    val powerSaving = LocalPowerSavingMode.current
+    val blurEnabled = LocalCouiBlurEnabled.current && !powerSaving && c.isGlass
+    val backdrop = if (blurEnabled) LocalPageBackdrop.current else null
+
+    return if (backdrop != null) {
+        val mix = baseColor.copy(alpha = glassAlpha)
+        val blend = if (c.isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.24f)
+        this
+            .clip(shape)
+            .couiMaterialBlur(
+                backdrop = backdrop,
+                style = MaterialBlurStyle(
+                    blurRadiusPx = blurRadiusPx,
+                    mixColor = mix,
+                    blendColor = blend,
+                    blendMode = MaterialBlendMode.Overlay,
+                ),
+                shape = shape,
+            )
+    } else {
+        val fill = if (c.isGlass && !powerSaving) baseColor.copy(alpha = (glassAlpha + 0.12f).coerceAtMost(0.92f)) else baseColor
+        this
+            .clip(shape)
+            .background(fill)
+    }
+}
+
+/**
+ * Floating circular chrome button inspired by cl0udly-mobile & ColorOS 17 frosted controls.
  */
 @Composable
 fun CircleChromeButton(
@@ -59,7 +106,9 @@ fun CircleChromeButton(
     content: @Composable () -> Unit,
 ) {
     val c = LocalQinColors.current
-    val fill = if (c.isNightSky) c.surfaceHigh.copy(alpha = 0.78f) else c.surface
+    val powerSaving = LocalPowerSavingMode.current
+    val base = if (c.isNightSky) c.surfaceHigh else c.surface
+    val fill = if ((c.isGlass || c.isNightSky) && !powerSaving) base.copy(alpha = 0.78f) else base
     Box(
         modifier = modifier
             .size(size)
@@ -74,7 +123,7 @@ fun CircleChromeButton(
 }
 
 /**
- * Top bar pill displaying "QinAi" + active local model name (cl0udly KimiModelPill style).
+ * Top bar pill displaying "QinAi" + active model or persona name.
  */
 @Composable
 fun QinModelPill(
@@ -83,7 +132,9 @@ fun QinModelPill(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
-    val fill = if (c.isNightSky) c.surfaceHigh.copy(alpha = 0.78f) else c.surface
+    val powerSaving = LocalPowerSavingMode.current
+    val base = if (c.isNightSky) c.surfaceHigh else c.surface
+    val fill = if ((c.isGlass || c.isNightSky) && !powerSaving) base.copy(alpha = 0.78f) else base
     Row(
         modifier = modifier
             .height(44.dp)
@@ -187,8 +238,7 @@ fun UsageOverlayPanel(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(c.surface)
+                .qinGlassSurface(RoundedCornerShape(22.dp), baseColor = c.surface, blurRadiusPx = 46f, glassAlpha = 0.78f)
                 .border(1.dp, c.border, RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
                 .padding(18.dp),
@@ -207,7 +257,7 @@ fun UsageOverlayPanel(
                 Text(
                     text = "${ram.availableMb} MB free",
                     style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
-                    color = if (ram.isTightForOneUi7) c.danger else c.ok,
+                    color = if (ram.isTight) c.danger else c.ok,
                 )
             }
 
@@ -217,7 +267,7 @@ fun UsageOverlayPanel(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 MetricRing(
-                    label = "RAM (8GB)",
+                    label = "RAM",
                     valueText = "${(ram.usedFraction * 100).roundToInt()}%",
                     fraction = ram.usedFraction,
                     color = if (ram.usedFraction >= 0.85f) c.danger else c.accent,
@@ -296,7 +346,12 @@ fun UsageOverlayPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StatTile("Mode", mode.label, Modifier.weight(1f))
-                StatTile("Engine", if (backend == EngineBackend.ON_DEVICE_JNI) "ARM64 JNI" else "llama-server", Modifier.weight(1f))
+                val engineName = when (backend) {
+                    EngineBackend.ON_DEVICE_JNI -> "ARM64 JNI"
+                    EngineBackend.CLOUD_API -> "Cloud API"
+                    EngineBackend.LOCAL_SERVER -> "llama-server"
+                }
+                StatTile("Engine", engineName, Modifier.weight(1f))
             }
         }
     }
@@ -386,6 +441,8 @@ fun QinSettingsGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalQinColors.current
+    val powerSaving = LocalPowerSavingMode.current
+    val isGlassActive = c.isGlass && !powerSaving
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrBlank()) {
             Text(
@@ -399,8 +456,9 @@ fun QinSettingsGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(c.bg),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .background(if (isGlassActive) c.border.copy(alpha = 0.25f) else c.bg)
+                .then(if (isGlassActive) Modifier.border(1.dp, c.border.copy(alpha = 0.7f), RoundedCornerShape(22.dp)) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(if (isGlassActive) 1.dp else 3.dp),
         ) {
             content()
         }
@@ -418,10 +476,12 @@ fun QinSettingsRow(
     onClick: (() -> Unit)? = null,
 ) {
     val c = LocalQinColors.current
+    val powerSaving = LocalPowerSavingMode.current
+    val rowBg = if (c.isGlass && !powerSaving) c.surface.copy(alpha = 0.76f) else c.surface
     val base = modifier
         .fillMaxWidth()
         .heightIn(min = 60.dp)
-        .background(c.surface)
+        .background(rowBg)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 18.dp, vertical = 12.dp)
 
@@ -509,29 +569,63 @@ enum class QinButtonStyle {
 }
 
 /**
- * Subtle decorative pixel stars & soft horizon clouds drawn when Night Sky look is enabled.
+ * Ambient backdrop layer:
+ * - In ColorOS 17 Glass / Keqing Lavender: paints soft luminous gradient orbs that give frosted glass depth.
+ * - In Night Sky: paints subtle pixel stars & soft horizon cloud ridges.
+ * - In Power Saving Mode: renders nothing to save GPU fill rate.
  */
 @Composable
 fun NightSkyBackdrop(modifier: Modifier = Modifier) {
     val c = LocalQinColors.current
-    if (!c.isNightSky) return
+    val powerSaving = LocalPowerSavingMode.current
+    if (powerSaving) return
+    if (!c.isNightSky && !c.isGlass) return
+
     val starColor = if (c.isDark) Color(0xFFE6E8EB).copy(alpha = 0.38f) else Color(0xFF5F656D).copy(alpha = 0.18f)
     val cloudColor = if (c.isDark) Color(0xFF1A2230).copy(alpha = 0.55f) else Color(0xFFDCE1E9).copy(alpha = 0.6f)
+    val orbAlpha1 = if (c.isDark) 0.22f else 0.16f
+    val orbAlpha2 = if (c.isDark) 0.16f else 0.12f
+
     Canvas(modifier = modifier.fillMaxSize()) {
-        val starCoords = listOf(
-            0.09f to 0.08f, 0.22f to 0.14f, 0.35f to 0.06f, 0.58f to 0.11f,
-            0.74f to 0.07f, 0.88f to 0.15f, 0.15f to 0.26f, 0.83f to 0.29f,
-            0.06f to 0.42f, 0.92f to 0.45f, 0.27f to 0.35f, 0.68f to 0.32f,
-        )
-        val dot = 3.dp.toPx()
-        starCoords.forEachIndexed { idx, (fx, fy) ->
-            val sz = if (idx % 3 == 0) dot * 1.4f else dot
-            drawRect(starColor, Offset(size.width * fx, size.height * fy), Size(sz, sz))
+        if (c.isGlass) {
+            val r1 = size.minDimension * 0.68f
+            val c1 = Offset(size.width * 0.16f, size.height * 0.14f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(c.accent.copy(alpha = orbAlpha1), Color.Transparent),
+                    center = c1,
+                    radius = r1,
+                ),
+                radius = r1,
+                center = c1,
+            )
+            val r2 = size.minDimension * 0.72f
+            val c2 = Offset(size.width * 0.88f, size.height * 0.78f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(c.ok.copy(alpha = orbAlpha2), Color.Transparent),
+                    center = c2,
+                    radius = r2,
+                ),
+                radius = r2,
+                center = c2,
+            )
         }
-        // Subtle stepped pixel-cloud ridge near top
-        drawRect(cloudColor, Offset(0f, 0f), Size(size.width * 0.28f, 22.dp.toPx()))
-        drawRect(cloudColor, Offset(size.width * 0.06f, 22.dp.toPx()), Size(size.width * 0.16f, 10.dp.toPx()))
-        drawRect(cloudColor, Offset(size.width * 0.72f, 0f), Size(size.width * 0.28f, 18.dp.toPx()))
-        drawRect(cloudColor, Offset(size.width * 0.78f, 18.dp.toPx()), Size(size.width * 0.14f, 10.dp.toPx()))
+        if (c.isNightSky) {
+            val starCoords = listOf(
+                0.09f to 0.08f, 0.22f to 0.14f, 0.35f to 0.06f, 0.58f to 0.11f,
+                0.74f to 0.07f, 0.88f to 0.15f, 0.15f to 0.26f, 0.83f to 0.29f,
+                0.06f to 0.42f, 0.92f to 0.45f, 0.27f to 0.35f, 0.68f to 0.32f,
+            )
+            val dot = 3.dp.toPx()
+            starCoords.forEachIndexed { idx, (fx, fy) ->
+                val sz = if (idx % 3 == 0) dot * 1.4f else dot
+                drawRect(starColor, Offset(size.width * fx, size.height * fy), Size(sz, sz))
+            }
+            drawRect(cloudColor, Offset(0f, 0f), Size(size.width * 0.28f, 22.dp.toPx()))
+            drawRect(cloudColor, Offset(size.width * 0.06f, 22.dp.toPx()), Size(size.width * 0.16f, 10.dp.toPx()))
+            drawRect(cloudColor, Offset(size.width * 0.72f, 0f), Size(size.width * 0.28f, 18.dp.toPx()))
+            drawRect(cloudColor, Offset(size.width * 0.78f, 18.dp.toPx()), Size(size.width * 0.14f, 10.dp.toPx()))
+        }
     }
 }

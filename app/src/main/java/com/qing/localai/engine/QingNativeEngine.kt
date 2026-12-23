@@ -149,12 +149,76 @@ class QingNativeEngine {
         temperature: Float,
         topP: Float,
         onToken: (String) -> Unit,
+    ): Result<Double> = generateViaOpenAiEndpoint(
+        baseUrl = baseUrl,
+        apiKey = null,
+        modelId = "qinai",
+        systemPrompt = systemPrompt,
+        history = history,
+        enableThinking = enableThinking,
+        maxTokens = maxTokens,
+        temperature = temperature,
+        topP = topP,
+        onToken = onToken,
+    )
+
+    suspend fun generateViaCloudApi(
+        baseUrl: String,
+        apiKey: String,
+        modelId: String,
+        systemPrompt: String,
+        history: List<ChatMessage>,
+        enableThinking: Boolean,
+        maxTokens: Int,
+        temperature: Float,
+        topP: Float,
+        onToken: (String) -> Unit,
+    ): Result<Double> {
+        if (apiKey.isBlank()) {
+            return Result.failure(IllegalStateException("Add your Cloud API Key in Settings → Inference Backend first."))
+        }
+        return generateViaOpenAiEndpoint(
+            baseUrl = baseUrl,
+            apiKey = apiKey.trim(),
+            modelId = modelId.trim().ifBlank { "gpt-4o-mini" },
+            systemPrompt = systemPrompt,
+            history = history,
+            enableThinking = enableThinking,
+            maxTokens = maxTokens,
+            temperature = temperature,
+            topP = topP,
+            onToken = onToken,
+        )
+    }
+
+    private suspend fun generateViaOpenAiEndpoint(
+        baseUrl: String,
+        apiKey: String?,
+        modelId: String,
+        systemPrompt: String,
+        history: List<ChatMessage>,
+        enableThinking: Boolean,
+        maxTokens: Int,
+        temperature: Float,
+        topP: Float,
+        onToken: (String) -> Unit,
     ): Result<Double> = withContext(Dispatchers.IO) {
         serverStopFlag.set(false)
-        val endpoint = baseUrl.trimEnd('/') + "/v1/chat/completions"
-        val softTag = if (enableThinking) " /think" else " /no_think"
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        val endpoint = if (cleanBase.endsWith("/chat/completions")) {
+            cleanBase
+        } else if (cleanBase.endsWith("/v1") || cleanBase.contains("/openai")) {
+            "$cleanBase/chat/completions"
+        } else {
+            "$cleanBase/v1/chat/completions"
+        }
+        val softTag = if (apiKey == null) {
+            if (enableThinking) " /think" else " /no_think"
+        } else {
+            ""
+        }
         val bodyJson = buildJsonObject {
-            put("model", JsonPrimitive("qing"))
+            put("model", JsonPrimitive(modelId))
             put("stream", JsonPrimitive(true))
             put("max_tokens", JsonPrimitive(maxTokens))
             put("temperature", JsonPrimitive(temperature))
@@ -168,7 +232,7 @@ class QingNativeEngine {
                             put("content", JsonPrimitive(systemPrompt + softTag))
                         },
                     )
-                    history.takeLast(12).forEach { msg ->
+                    history.takeLast(14).forEach { msg ->
                         if (msg.answer.isNotBlank()) {
                             add(
                                 buildJsonObject {
@@ -184,20 +248,27 @@ class QingNativeEngine {
 
         val startNs = System.nanoTime()
         var chunks = 0
+        var openedThink = false
+        var closedThink = false
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
+                connectTimeout = 12000
                 readTimeout = 120000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "text/event-stream")
+                if (!apiKey.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $apiKey")
+                }
             }
             conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
 
             val code = conn.responseCode
             if (code !in 200..299) {
-                return@withContext Result.failure(IllegalStateException("Server returned HTTP $code at $endpoint"))
+                val errBody = runCatching { conn.errorStream?.bufferedReader()?.readText()?.take(220) }.getOrNull().orEmpty()
+                return@withContext Result.failure(IllegalStateException("API HTTP $code: ${errBody.ifBlank { endpoint }}"))
             }
 
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
@@ -212,10 +283,18 @@ class QingNativeEngine {
                     val reasoning = delta["reasoning_content"]?.jsonPrimitive?.contentOrNull
                     val content = delta["content"]?.jsonPrimitive?.contentOrNull
                     if (!reasoning.isNullOrEmpty()) {
+                        if (!openedThink) {
+                            openedThink = true
+                            onToken("<think>\n")
+                        }
                         chunks++
                         onToken(reasoning)
                     }
                     if (!content.isNullOrEmpty()) {
+                        if (openedThink && !closedThink) {
+                            closedThink = true
+                            onToken("\n</think>\n\n")
+                        }
                         chunks++
                         onToken(content)
                     }

@@ -11,10 +11,12 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.qing.localai.state.QingAppState
 import com.qing.localai.ui.QingRootApp
+import com.qing.localai.ui.theme.QinColors
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var appState: QingAppState
+    private var pendingExportColors: QinColors? = null
 
     private val ggufPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -31,13 +33,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val themeImportPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            appState.importThemeUri(uri)
+        }
+    }
+
+    private val themeExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val colors = pendingExportColors
+        pendingExportColors = null
+        if (uri != null && colors != null) {
+            appState.exportThemeToUri(uri, colors)
+        }
+    }
+
+    private val companionModelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            appState.importCompanionModelUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         appState = QingAppState(applicationContext, lifecycleScope)
 
-        // Observe Galaxy Z Flip 5 Flex Mode (half-opened tabletop posture)
+        // Observe foldable half-opened tabletop posture
         lifecycleScope.launch {
             WindowInfoTracker.getOrCreate(this@MainActivity)
                 .windowLayoutInfo(this@MainActivity)
@@ -56,6 +78,12 @@ class MainActivity : ComponentActivity() {
                 state = appState,
                 onPickLocalGguf = { ggufPicker.launch(arrayOf("*/*")) },
                 onPickCustomSprite = { spritePicker.launch(arrayOf("image/*")) },
+                onImportTheme = { themeImportPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onExportTheme = { colors ->
+                    pendingExportColors = colors
+                    themeExportPicker.launch("qinai-theme.json")
+                },
+                onPick3DModel = { companionModelPicker.launch(arrayOf("*/*")) },
             )
         }
     }
@@ -63,7 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing) {
-            appState.stopGeneration()
+            appState.shutdown()
         }
     }
 }

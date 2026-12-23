@@ -12,20 +12,26 @@ class PrefsStore(context: Context) {
         context.applicationContext.getSharedPreferences("qinai_prefs", Context.MODE_PRIVATE)
 
     fun loadSettings(): QingSettings {
-        val lookName = prefs.getString(KEY_LOOK, QinLook.PAPER.name) ?: QinLook.PAPER.name
+        val lookName = prefs.getString(KEY_LOOK, QinLook.COLOROS_GLASS.name) ?: QinLook.COLOROS_GLASS.name
         val themeName = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
         val backendName = prefs.getString(KEY_BACKEND, EngineBackend.ON_DEVICE_JNI.name) ?: EngineBackend.ON_DEVICE_JNI.name
 
         return QingSettings(
-            uiLook = runCatching { QinLook.valueOf(lookName) }.getOrDefault(QinLook.PAPER),
+            uiLook = runCatching { QinLook.valueOf(lookName) }.getOrDefault(QinLook.COLOROS_GLASS),
             themeMode = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.DARK),
             amoledDark = prefs.getBoolean(KEY_AMOLED, false),
+            powerSavingMode = prefs.getBoolean(KEY_POWER_SAVING, false),
             replyCards = prefs.getBoolean(KEY_REPLY_CARDS, true),
             customSpriteUri = prefs.getString(KEY_SPRITE_URI, null)?.takeIf { it.isNotBlank() },
+            customThemeJson = prefs.getString(KEY_CUSTOM_THEME, null)?.takeIf { it.isNotBlank() },
+            selectedDereId = prefs.getString(KEY_DERE_ID, "none") ?: "none",
             backend = runCatching { EngineBackend.valueOf(backendName) }.getOrDefault(EngineBackend.ON_DEVICE_JNI),
             serverUrl = prefs.getString(KEY_SERVER_URL, "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080",
+            cloudBaseUrl = prefs.getString(KEY_CLOUD_URL, "https://openrouter.ai/api/v1") ?: "https://openrouter.ai/api/v1",
+            cloudApiKey = prefs.getString(KEY_CLOUD_KEY, "") ?: "",
+            cloudModelId = prefs.getString(KEY_CLOUD_MODEL, "deepseek/deepseek-chat") ?: "deepseek/deepseek-chat",
             contextSize = prefs.getInt(KEY_CTX, 4096),
-            coverContextSize = prefs.getInt(KEY_COVER_CTX, 2048),
+            compactContextSize = prefs.getInt(KEY_COMPACT_CTX, 2048),
             threads = prefs.getInt(KEY_THREADS, 4).coerceIn(2, 6),
             useQ8KvCache = prefs.getBoolean(KEY_Q8_KV, true),
             useFlashAttention = prefs.getBoolean(KEY_FLASH_ATTN, true),
@@ -35,6 +41,10 @@ class PrefsStore(context: Context) {
             githubToken = prefs.getString(KEY_GH_TOKEN, "") ?: "",
             otaRepo = prefs.getString(KEY_OTA_REPO, "rizqingmy/qinai-mobile") ?: "rizqingmy/qinai-mobile",
             otaAutoCheck = prefs.getBoolean(KEY_OTA_AUTO, true),
+            companionPort = prefs.getInt(KEY_COMP_PORT, 8765),
+            companionSubtitles = prefs.getBoolean(KEY_COMP_SUBS, true),
+            companionToolCalling = prefs.getBoolean(KEY_COMP_TOOL, true),
+            companionModelPath = prefs.getString(KEY_COMP_MODEL, null)?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -43,12 +53,18 @@ class PrefsStore(context: Context) {
             .putString(KEY_LOOK, s.uiLook.name)
             .putString(KEY_THEME, s.themeMode.name)
             .putBoolean(KEY_AMOLED, s.amoledDark)
+            .putBoolean(KEY_POWER_SAVING, s.powerSavingMode)
             .putBoolean(KEY_REPLY_CARDS, s.replyCards)
             .putString(KEY_SPRITE_URI, s.customSpriteUri ?: "")
+            .putString(KEY_CUSTOM_THEME, s.customThemeJson ?: "")
+            .putString(KEY_DERE_ID, s.selectedDereId)
             .putString(KEY_BACKEND, s.backend.name)
             .putString(KEY_SERVER_URL, s.serverUrl)
+            .putString(KEY_CLOUD_URL, s.cloudBaseUrl)
+            .putString(KEY_CLOUD_KEY, s.cloudApiKey)
+            .putString(KEY_CLOUD_MODEL, s.cloudModelId)
             .putInt(KEY_CTX, s.contextSize)
-            .putInt(KEY_COVER_CTX, s.coverContextSize)
+            .putInt(KEY_COMPACT_CTX, s.compactContextSize)
             .putInt(KEY_THREADS, s.threads)
             .putBoolean(KEY_Q8_KV, s.useQ8KvCache)
             .putBoolean(KEY_FLASH_ATTN, s.useFlashAttention)
@@ -58,6 +74,10 @@ class PrefsStore(context: Context) {
             .putString(KEY_GH_TOKEN, s.githubToken)
             .putString(KEY_OTA_REPO, s.otaRepo)
             .putBoolean(KEY_OTA_AUTO, s.otaAutoCheck)
+            .putInt(KEY_COMP_PORT, s.companionPort)
+            .putBoolean(KEY_COMP_SUBS, s.companionSubtitles)
+            .putBoolean(KEY_COMP_TOOL, s.companionToolCalling)
+            .putString(KEY_COMP_MODEL, s.companionModelPath ?: "")
             .apply()
     }
 
@@ -90,12 +110,18 @@ class PrefsStore(context: Context) {
         const val KEY_LOOK = "ui_look"
         const val KEY_THEME = "theme_mode"
         const val KEY_AMOLED = "amoled_dark"
+        const val KEY_POWER_SAVING = "power_saving"
         const val KEY_REPLY_CARDS = "reply_cards"
         const val KEY_SPRITE_URI = "custom_sprite_uri"
+        const val KEY_CUSTOM_THEME = "custom_theme_json"
+        const val KEY_DERE_ID = "selected_dere_id"
         const val KEY_BACKEND = "backend"
         const val KEY_SERVER_URL = "server_url"
+        const val KEY_CLOUD_URL = "cloud_base_url"
+        const val KEY_CLOUD_KEY = "cloud_api_key"
+        const val KEY_CLOUD_MODEL = "cloud_model_id"
         const val KEY_CTX = "ctx_size"
-        const val KEY_COVER_CTX = "cover_ctx_size"
+        const val KEY_COMPACT_CTX = "cover_ctx_size"
         const val KEY_THREADS = "threads"
         const val KEY_Q8_KV = "q8_kv"
         const val KEY_FLASH_ATTN = "flash_attn"
@@ -109,5 +135,9 @@ class PrefsStore(context: Context) {
         const val KEY_OTA_REPO = "ota_repo"
         const val KEY_OTA_AUTO = "ota_auto"
         const val KEY_OTA_CHECKED_MS = "ota_checked_ms"
+        const val KEY_COMP_PORT = "comp_port"
+        const val KEY_COMP_SUBS = "comp_subs"
+        const val KEY_COMP_TOOL = "comp_tool"
+        const val KEY_COMP_MODEL = "comp_model"
     }
 }

@@ -351,7 +351,7 @@ fun GitHubScreen(
                             if (repoDraft.isNotBlank() && repoDraft != state.settings.otaRepo) {
                                 state.selectOtaRepo(repoDraft)
                             }
-                            state.checkForUpdates(manual = true)
+                            state.checkForUpdates(navigateToPage = true)
                         },
                     )
                 }

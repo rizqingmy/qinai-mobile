@@ -116,7 +116,13 @@ fun ChatScreen(
     }
 
     val pillModelLabel = when {
-        state.chatMode == ChatMode.ROLEPLAY -> state.activeCharacter.name
+        state.chatMode == ChatMode.ROLEPLAY -> {
+            val dere = state.activeDere()?.name
+            if (dere != null) "${state.activeCharacter.name} · $dere" else state.activeCharacter.name
+        }
+        state.settings.backend == EngineBackend.CLOUD_API -> {
+            state.settings.cloudModelId.substringAfterLast('/').ifBlank { "Cloud API" }.take(20)
+        }
         state.loadedModelName != null -> state.loadedModelName!!.removeSuffix(".gguf").take(18)
         state.settings.backend == EngineBackend.LOCAL_SERVER -> "llama-server"
         else -> "No model"
@@ -127,7 +133,7 @@ fun ChatScreen(
             .fillMaxSize()
             .background(c.bg),
     ) {
-        // Optional subtle Night Sky stars & pixel cloud ridges
+        // Ambient ColorOS 17 orbs / Night Sky stars (auto-disabled in Power Saving Mode)
         NightSkyBackdrop()
 
         Column(
@@ -137,7 +143,7 @@ fun ChatScreen(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Floating cl0udly Top Bar
+            // Floating Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,7 +165,13 @@ fun ChatScreen(
 
                 QinModelPill(
                     modelLabel = pillModelLabel,
-                    onClick = { state.selectedTab = 2 },
+                    onClick = {
+                        state.selectedTab = when {
+                            state.chatMode == ChatMode.ROLEPLAY -> 1
+                            state.settings.backend == EngineBackend.CLOUD_API -> 3
+                            else -> 2
+                        }
+                    },
                     modifier = Modifier.weight(1f, fill = false),
                 )
 
@@ -246,7 +258,7 @@ fun ChatScreen(
                 }
             }
 
-            // Flex Mode hinge strip on Galaxy Z Flip 5
+            // Foldable half-opened tabletop hinge strip
             if (isFlex) {
                 Row(
                     modifier = Modifier
@@ -255,7 +267,7 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Flex Mode · ${state.ramSnapshot.availableMb} MB free",
+                        text = "Tabletop Mode · ${state.ramSnapshot.availableMb} MB free",
                         style = COUITheme.textStyles.caption,
                         color = c.textDim,
                     )
@@ -267,22 +279,28 @@ fun ChatScreen(
                 }
             }
 
-            // Compact inline prompt if RAM tight or model missing (never noisy!)
-            if (!isCover && state.settings.backend == EngineBackend.ON_DEVICE_JNI && state.loadedModelName == null && state.messages.isEmpty()) {
+            // Compact inline prompt if local model or cloud API key is missing
+            val needsLocalModel = !isCover && state.settings.backend == EngineBackend.ON_DEVICE_JNI && state.loadedModelName == null && state.messages.isEmpty()
+            val needsCloudKey = !isCover && state.settings.backend == EngineBackend.CLOUD_API && state.settings.cloudApiKey.isBlank() && state.messages.isEmpty()
+            if (needsLocalModel || needsCloudKey) {
                 Row(
                     modifier = Modifier
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(c.surface)
+                        .background(c.surface.copy(alpha = 0.84f))
                         .border(1.dp, c.border, RoundedCornerShape(14.dp))
-                        .clickable { state.selectedTab = 2 }
+                        .clickable { state.selectedTab = if (needsCloudKey) 3 else 2 }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Tap to load a local GGUF model (1.1 GB Qwen3-1.7B Abliterated)",
+                        text = if (needsCloudKey) {
+                            "Add your Cloud API key in Settings to chat"
+                        } else {
+                            "Tap to load a local GGUF model (or switch to Cloud API)"
+                        },
                         style = COUITheme.textStyles.bodyS,
                         color = c.textDim,
                         maxLines = 1,
@@ -290,14 +308,14 @@ fun ChatScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "Models",
+                        text = if (needsCloudKey) "Settings" else "Models",
                         style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
                         color = c.accent,
                     )
                 }
             }
 
-            // Morphing cl0udly Bottom Composer
+            // Morphing Bottom Composer
             Cl0udlyComposer(
                 value = state.inputText,
                 onValueChange = { state.inputText = it },
@@ -314,7 +332,7 @@ fun ChatScreen(
                 },
                 onSend = {
                     haptic(CouiHapticEffect.Switch)
-                    state.sendMessage(isCoverScreen = isCover)
+                    state.sendMessage(isCompactScreen = isCover)
                 },
                 onStop = {
                     haptic(CouiHapticEffect.Switch)
@@ -375,8 +393,15 @@ private fun QinHomeHero(
                     state.switchMode(ChatMode.CODING)
                 },
             )
+            val rpLabel = if (isCover) {
+                "RP"
+            } else {
+                val dere = state.activeDere()?.name
+                val shortName = state.activeCharacter.name.substringBefore(' ')
+                if (dere != null) "$shortName · $dere" else "RP · $shortName"
+            }
             ModePill(
-                label = if (isCover) "RP" else "Roleplay · ${state.activeCharacter.name.substringBefore(' ')}",
+                label = rpLabel,
                 selected = state.chatMode == ChatMode.ROLEPLAY,
                 onClick = {
                     haptic(CouiHapticEffect.Switch)
@@ -399,13 +424,13 @@ private fun QinHomeHero(
                 listOf(
                     "Fix a race condition in my Python async loop",
                     "Write a fast Kotlin LRU cache for Android",
-                    "Check Z Flip 5 One UI 7 RAM usage via bash",
+                    "Check device RAM & CPU usage via bash",
                 )
             } else {
                 listOf(
-                    "*I push open the rain-soaked stall curtain.* \"Got a job?\"",
-                    "Start a midnight noir mystery scene",
-                    "*I tap the star chart.* \"Where does this lead?\"",
+                    "*I knock softly on the door with warm tea.* \"Taking a break?\"",
+                    "*I glance at the evening skyline.* \"Ready for tonight's commission?\"",
+                    "Start a cozy late-night hangout scene together",
                 )
             }
             Column(
@@ -417,7 +442,7 @@ private fun QinHomeHero(
                         modifier = Modifier
                             .widthIn(max = 330.dp)
                             .clip(CircleShape)
-                            .background(c.surface)
+                            .background(c.surface.copy(alpha = 0.84f))
                             .border(1.dp, c.border, CircleShape)
                             .clickable { onPickPrompt(text) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),

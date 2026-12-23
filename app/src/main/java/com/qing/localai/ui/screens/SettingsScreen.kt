@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,26 +20,39 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qing.localai.BuildConfig
 import com.qing.localai.R
 import com.qing.localai.data.OtaState
+import com.qing.localai.model.BuiltInData
 import com.qing.localai.model.EngineBackend
 import com.qing.localai.state.QingAppState
 import com.qing.localai.ui.components.CircleChromeButton
 import com.qing.localai.ui.components.NightSkyBackdrop
+import com.qing.localai.ui.components.QinButtonStyle
+import com.qing.localai.ui.components.QinPillButton
 import com.qing.localai.ui.components.QinSettingsGroup
 import com.qing.localai.ui.components.QinSettingsRow
 import com.qing.localai.ui.theme.LocalQinColors
+import com.qing.localai.ui.theme.QinColors
 import com.qing.localai.ui.theme.QinLook
 import com.qing.localai.ui.theme.ThemeMode
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -46,9 +60,13 @@ import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.icon.extended.Download
+import io.github.suqi8.coui.kmp.icon.extended.Hide
 import io.github.suqi8.coui.kmp.icon.extended.Image
+import io.github.suqi8.coui.kmp.icon.extended.Import
 import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Show
 import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.icon.extended.Update
@@ -59,11 +77,19 @@ fun SettingsScreen(
     state: QingAppState,
     onBack: () -> Unit,
     onOpenGitHub: () -> Unit,
+    onOpenOta: () -> Unit,
     onPickCustomSprite: () -> Unit,
+    onImportTheme: () -> Unit,
+    onExportTheme: (QinColors) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
     val s = state.settings
+
+    var cloudBaseUrlDraft by rememberSaveable(s.cloudBaseUrl) { mutableStateOf(s.cloudBaseUrl) }
+    var cloudApiKeyDraft by rememberSaveable(s.cloudApiKey) { mutableStateOf(s.cloudApiKey) }
+    var cloudModelDraft by rememberSaveable(s.cloudModelId) { mutableStateOf(s.cloudModelId) }
+    var revealCloudKey by rememberSaveable { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -103,13 +129,12 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                // Status toast bar if present
                 state.statusMessage?.let { msg ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface)
+                            .background(c.surface.copy(alpha = 0.88f))
                             .border(1.dp, c.border, RoundedCornerShape(16.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -125,13 +150,13 @@ fun SettingsScreen(
                     }
                 }
 
-                // cl0udly Profile Card with custom uploaded QinAi icon
+                // Profile Card
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(c.surface)
-                        .border(if (c.isNightSky) 1.dp else 0.dp, c.border, RoundedCornerShape(22.dp))
+                        .background(c.surface.copy(alpha = if (c.isGlass && !s.powerSavingMode) 0.78f else 1f))
+                        .border(1.dp, c.border, RoundedCornerShape(22.dp))
                         .clickable { onOpenGitHub() }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +178,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = state.githubUser?.let { "@${it.login} · v${BuildConfig.VERSION_NAME}" }
-                                ?: "v${BuildConfig.VERSION_NAME} · Offline Local AI",
+                                ?: "v${BuildConfig.VERSION_NAME} · Local & Cloud AI",
                             style = COUITheme.textStyles.bodyS,
                             color = c.textDim,
                         )
@@ -165,15 +190,15 @@ fun SettingsScreen(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = if (state.githubUser != null) "GitHub" else "Local",
+                            text = if (state.githubUser != null) "GitHub" else "v${BuildConfig.VERSION_NAME}",
                             style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
                             color = c.bg,
                         )
                     }
                 }
 
-                // 1. Account & OTA Updates
-                QinSettingsGroup(title = "GitHub & Updates") {
+                // 1. Account & Dedicated OTA Page
+                QinSettingsGroup(title = "GitHub & Software Update") {
                     QinSettingsRow(
                         title = "GitHub Access (API Key)",
                         subtitle = state.githubUser?.let { "Connected as @${it.login}" } ?: "Add a Personal Access Token for repos & private OTA",
@@ -182,12 +207,12 @@ fun SettingsScreen(
                         onClick = onOpenGitHub,
                     )
                     val otaSubtitle = when (val st = state.otaState) {
-                        is OtaState.Available -> "${st.release.tag} is available — tap to update"
+                        is OtaState.Available -> "${st.release.tag} is available — tap to view"
                         is OtaState.Checking -> "Checking GitHub Releases…"
                         is OtaState.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
                         is OtaState.Downloading -> "Downloading ${st.release.tag}…"
                         is OtaState.Failed -> st.message
-                        else -> s.otaRepo.ifBlank { "Set OTA repo in GitHub Access" }
+                        else -> s.otaRepo.ifBlank { "Open Software Update page" }
                     }
                     QinSettingsRow(
                         title = "Software Update (OTA)",
@@ -199,28 +224,30 @@ fun SettingsScreen(
                             }
                         },
                         showChevron = true,
-                        onClick = {
-                            if (s.otaRepo.isBlank()) onOpenGitHub() else state.checkForUpdates(manual = true)
-                        },
-                    )
-                    QinSettingsRow(
-                        title = "Auto-check OTA updates",
-                        subtitle = "Check GitHub Releases once an hour on launch",
-                        trailing = {
-                            Switch(
-                                checked = s.otaAutoCheck,
-                                onCheckedChange = { on -> state.updateSettings { it.copy(otaAutoCheck = on) } },
-                            )
-                        },
+                        onClick = onOpenOta,
                     )
                 }
 
-                // 2. Interface & Homescreen Sprite
-                QinSettingsGroup(title = "Interface & Companion") {
+                // 2. ColorOS 17 Glass, Power Saving Mode & Single-File Themes
+                QinSettingsGroup(title = "Appearance & Single-File Themes") {
                     QinSettingsRow(
-                        title = "Look",
+                        title = "Power Saving Mode",
+                        subtitle = if (s.powerSavingMode) {
+                            "ON · Frosted blur, motion-blur transitions & sprite animations disabled"
+                        } else {
+                            "OFF · Full ColorOS 17 frosted blur & smooth motion-blur transitions"
+                        },
+                        trailing = {
+                            Switch(
+                                checked = s.powerSavingMode,
+                                onCheckedChange = { on -> state.updateSettings { it.copy(powerSavingMode = on) } },
+                            )
+                        },
+                    )
+                    QinSettingsRow(
+                        title = "Visual Style",
                         subtitle = s.uiLook.subtitle,
-                        leading = { Icon(COUIIcons.Theme, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                        leading = { Icon(COUIIcons.Theme, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
                         trailing = {
                             Text(
                                 text = s.uiLook.label,
@@ -229,7 +256,8 @@ fun SettingsScreen(
                             )
                         },
                         onClick = {
-                            val next = if (s.uiLook == QinLook.PAPER) QinLook.NIGHT_SKY else QinLook.PAPER
+                            val entries = QinLook.entries
+                            val next = entries[(entries.indexOf(s.uiLook) + 1) % entries.size]
                             state.updateSettings { it.copy(uiLook = next) }
                         },
                     )
@@ -250,8 +278,26 @@ fun SettingsScreen(
                         },
                     )
                     QinSettingsRow(
+                        title = "Import Single-File Theme (.json)",
+                        subtitle = if (s.customThemeJson != null && s.uiLook == QinLook.CUSTOM) {
+                            "Active: ${c.themeName}"
+                        } else {
+                            "Load any portable QinAi .json theme file"
+                        },
+                        leading = { Icon(COUIIcons.Import, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
+                        showChevron = true,
+                        onClick = onImportTheme,
+                    )
+                    QinSettingsRow(
+                        title = "Export Current Theme (.json)",
+                        subtitle = "Save active palette as a shareable single .json file",
+                        leading = { Icon(COUIIcons.Download, contentDescription = null, tint = c.textDim, modifier = Modifier.size(20.dp)) },
+                        showChevron = true,
+                        onClick = { onExportTheme(c) },
+                    )
+                    QinSettingsRow(
                         title = "AMOLED Pure Black",
-                        subtitle = "True #000000 background for Z Flip 5 OLED",
+                        subtitle = "True #000000 background for OLED displays",
                         trailing = {
                             Switch(
                                 checked = s.amoledDark,
@@ -261,7 +307,7 @@ fun SettingsScreen(
                     )
                     QinSettingsRow(
                         title = "Heading-Split Reply Cards",
-                        subtitle = "Split long replies into clean bordered cards (cl0udly style)",
+                        subtitle = "Split long replies into clean bordered cards",
                         trailing = {
                             Switch(
                                 checked = s.replyCards,
@@ -285,20 +331,146 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Engine & One UI 7 8GB RAM Guard
-                QinSettingsGroup(title = "QinAi Engine · One UI 7 Guard") {
+                // 3. Cloud AI Provider (Own API Key)
+                QinSettingsGroup(title = "Cloud AI Provider (Own API Key)") {
                     QinSettingsRow(
                         title = "Inference Backend",
                         subtitle = s.backend.label,
-                        leading = { Icon(COUIIcons.Tune, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                        leading = { Icon(COUIIcons.Tune, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp)) },
+                        trailing = {
+                            Text(
+                                text = when (s.backend) {
+                                    EngineBackend.ON_DEVICE_JNI -> "Local"
+                                    EngineBackend.CLOUD_API -> "Cloud"
+                                    EngineBackend.LOCAL_SERVER -> "Server"
+                                },
+                                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.accent,
+                            )
+                        },
                         onClick = {
-                            val next = if (s.backend == EngineBackend.ON_DEVICE_JNI) EngineBackend.LOCAL_SERVER else EngineBackend.ON_DEVICE_JNI
+                            val entries = EngineBackend.entries
+                            val next = entries[(entries.indexOf(s.backend) + 1) % entries.size]
                             state.updateSettings { it.copy(backend = next) }
                         },
                     )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (c.isGlass && !s.powerSavingMode) c.surface.copy(alpha = 0.76f) else c.surface)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Quick Provider Presets (OpenAI-Compatible)",
+                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.textDim,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BuiltInData.cloudPresets.forEach { preset ->
+                                val selected = cloudBaseUrlDraft.trim().equals(preset.baseUrl, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (selected) c.accent else c.surfaceHigh)
+                                        .border(1.dp, if (selected) c.accent else c.border, CircleShape)
+                                        .clickable {
+                                            cloudBaseUrlDraft = preset.baseUrl
+                                            cloudModelDraft = preset.defaultModel
+                                            state.updateSettings {
+                                                it.copy(
+                                                    backend = EngineBackend.CLOUD_API,
+                                                    cloudBaseUrl = preset.baseUrl,
+                                                    cloudModelId = preset.defaultModel,
+                                                )
+                                            }
+                                            state.statusMessage = "Preset selected: ${preset.label}"
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) c.onAccent else c.text,
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsField(
+                            label = "API Base URL",
+                            value = cloudBaseUrlDraft,
+                            onValueChange = { cloudBaseUrlDraft = it },
+                            placeholder = "https://openrouter.ai/api/v1",
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SettingsField(
+                                label = "API Key (stored locally on device)",
+                                value = cloudApiKeyDraft,
+                                onValueChange = { cloudApiKeyDraft = it },
+                                placeholder = "sk-... / AIza... / gsk_...",
+                                masked = !revealCloudKey,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(c.surfaceHigh)
+                                    .border(1.dp, c.border, RoundedCornerShape(14.dp))
+                                    .clickable { revealCloudKey = !revealCloudKey },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (revealCloudKey) COUIIcons.Hide else COUIIcons.Show,
+                                    contentDescription = "Toggle key visibility",
+                                    tint = c.textDim,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        SettingsField(
+                            label = "Model ID",
+                            value = cloudModelDraft,
+                            onValueChange = { cloudModelDraft = it },
+                            placeholder = "deepseek/deepseek-chat-v3-0324",
+                        )
+
+                        QinPillButton(
+                            text = "Save & Use Cloud API",
+                            style = QinButtonStyle.Accent,
+                            onClick = {
+                                state.updateSettings {
+                                    it.copy(
+                                        backend = EngineBackend.CLOUD_API,
+                                        cloudBaseUrl = cloudBaseUrlDraft.trim().ifBlank { "https://openrouter.ai/api/v1" },
+                                        cloudApiKey = cloudApiKeyDraft.trim(),
+                                        cloudModelId = cloudModelDraft.trim().ifBlank { "deepseek/deepseek-chat-v3-0324" },
+                                    )
+                                }
+                                state.statusMessage = "Cloud API configuration saved!"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                // 4. Local Engine & Memory Guard
+                QinSettingsGroup(title = "Local Engine & Memory Guard") {
                     QinSettingsRow(
                         title = "Main Screen Context Window",
-                        subtitle = "Cover screen automatically caps at ${s.coverContextSize} tokens",
+                        subtitle = "Compact screens automatically cap at ${s.compactContextSize} tokens",
                         trailing = {
                             Text(
                                 text = "${s.contextSize} tok",
@@ -312,8 +484,8 @@ fun SettingsScreen(
                         },
                     )
                     QinSettingsRow(
-                        title = "CPU Threads (SD 8 Gen 2)",
-                        subtitle = "4 threads matches 1×X3 + 2×A715 + 1×A710 best",
+                        title = "CPU Threads",
+                        subtitle = "4 threads balances performance cores & thermals best",
                         trailing = {
                             Text(
                                 text = "${s.threads}",
@@ -328,7 +500,7 @@ fun SettingsScreen(
                     )
                     QinSettingsRow(
                         title = "Q8_0 Quantized KV Cache",
-                        subtitle = "Cuts context RAM ~50% (recommended on 8GB RAM)",
+                        subtitle = "Cuts context RAM ~50% (recommended on 8GB devices)",
                         trailing = {
                             Switch(
                                 checked = s.useQ8KvCache,
@@ -348,8 +520,8 @@ fun SettingsScreen(
                     )
                 }
 
-                // 4. Rooted Galaxy Z Flip 5 Performance Controls
-                QinSettingsGroup(title = "Rooted Galaxy Z Flip 5 (SD 8 Gen 2)") {
+                // 5. Rooted Performance Controls
+                QinSettingsGroup(title = "Rooted Performance Tuning") {
                     QinSettingsRow(
                         title = "Live Memory Headroom",
                         subtitle = "ZRAM: ${state.ramSnapshot.swapUsedMb}/${state.ramSnapshot.swapTotalMb} MB · mmap ON, mlock OFF",
@@ -357,13 +529,13 @@ fun SettingsScreen(
                             Text(
                                 text = "${state.ramSnapshot.availableMb} MB",
                                 style = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace),
-                                color = if (state.ramSnapshot.isTightForOneUi7) c.danger else c.ok,
+                                color = if (state.ramSnapshot.isTight) c.danger else c.ok,
                             )
                         },
                     )
                     QinSettingsRow(
-                        title = "Pin Big + Prime Cores (0xf8)",
-                        subtitle = if (state.rootAvailable) "Skip A510 cores via taskset" else "Requires root (su)",
+                        title = "Pin Performance Cores (0xf8)",
+                        subtitle = if (state.rootAvailable) "Skip efficiency cores via taskset" else "Requires root (su)",
                         trailing = {
                             Switch(
                                 checked = s.rootPerfCorePinning,
@@ -385,7 +557,7 @@ fun SettingsScreen(
                     )
                     QinSettingsRow(
                         title = "Gentle oom_score_adj (+100)",
-                        subtitle = if (state.rootAvailable) "Protects QinAi without starving One UI 7" else "Requires root (su)",
+                        subtitle = if (state.rootAvailable) "Protects QinAi without starving system UI" else "Requires root (su)",
                         trailing = {
                             Switch(
                                 checked = s.rootSafeOomAdj,
@@ -405,6 +577,55 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(28.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    masked: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalQinColors.current
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = COUITheme.textStyles.caption,
+            color = c.textDim,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.surfaceHigh)
+                .border(1.dp, c.border, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                    color = c.textMuted,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+                textStyle = COUITheme.textStyles.bodyS.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    color = c.text,
+                ),
+                cursorBrush = SolidColor(c.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

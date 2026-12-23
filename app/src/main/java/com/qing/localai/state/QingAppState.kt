@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.qing.localai.companion.CompanionServer
+import com.qing.localai.companion.CompanionToolParser
 import com.qing.localai.data.GitHubClient
 import com.qing.localai.data.GitHubRepo
 import com.qing.localai.data.GitHubUser
@@ -23,11 +25,15 @@ import com.qing.localai.model.BuiltInData
 import com.qing.localai.model.CharacterCard
 import com.qing.localai.model.ChatMessage
 import com.qing.localai.model.ChatMode
+import com.qing.localai.model.DereType
 import com.qing.localai.model.DownloadableModel
 import com.qing.localai.model.EngineBackend
 import com.qing.localai.model.LocalModelFile
 import com.qing.localai.model.QingSettings
 import com.qing.localai.system.DeviceMonitor
+import com.qing.localai.ui.theme.QinColors
+import com.qing.localai.ui.theme.QinLook
+import com.qing.localai.ui.theme.QinThemeSerializer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,15 +54,15 @@ class QingAppState(
 ) {
     private val prefs = PrefsStore(appContext)
     val engine = QingNativeEngine()
+    val companionServer = CompanionServer(appContext, scope)
     private val idCounter = AtomicLong(1L)
     private var generationJob: Job? = null
     private var downloadJob: Job? = null
 
-    // Navigation: 0=Chat, 1=Characters, 2=Models, 3=Settings, 4=GitHub
+    // Navigation: 0=Chat, 1=Roleplay, 2=Models, 3=Settings, 4=GitHub, 5=Companion, 6=OTA Update
     var selectedTab by mutableIntStateOf(0)
     var showNavDrawer by mutableStateOf(false)
     var showUsageOverlay by mutableStateOf(false)
-    var showOtaSheet by mutableStateOf(false)
     var otaDismissedToPill by mutableStateOf(false)
 
     var settings by mutableStateOf(prefs.loadSettings())
@@ -82,6 +88,14 @@ class QingAppState(
     var downloadProgress by mutableFloatStateOf(0f)
     var downloadStatusText by mutableStateOf("")
 
+    // Companion Mode (VTuber 3D Server)
+    var companionServerRunning by mutableStateOf(false)
+    var companionEmotion by mutableStateOf("neutral")
+    var companionModelName by mutableStateOf<String?>(
+        settings.companionModelPath?.let { File(it).takeIf(File::exists)?.name },
+    )
+    var companionLanUrl by mutableStateOf("http://127.0.0.1:${settings.companionPort}")
+
     // GitHub API Key & OTA state
     var githubUser by mutableStateOf<GitHubUser?>(
         prefs.githubLogin.takeIf { it.isNotBlank() }?.let {
@@ -93,7 +107,7 @@ class QingAppState(
     var githubStatus by mutableStateOf<String?>(null)
     var otaState by mutableStateOf<OtaState>(OtaState.Idle)
 
-    // Device / Root / Z Flip 5 Fold Telemetry
+    // Device / Root / Foldable Telemetry
     var ramSnapshot by mutableStateOf(DeviceMonitor.readRamSnapshot())
     var rootAvailable by mutableStateOf(false)
     var isFlexMode by mutableStateOf(false)
@@ -101,12 +115,17 @@ class QingAppState(
     private val modelsDir: File
         get() = File(appContext.filesDir, "models").apply { mkdirs() }
 
+    private val companionDir: File
+        get() = File(appContext.filesDir, "companion_models").apply { mkdirs() }
+
     init {
+        settings.companionModelPath?.let { path ->
+            val f = File(path)
+            if (f.exists()) companionServer.modelFile = f
+        }
         refreshLocalModels()
         scope.launch {
-            OtaUpdater.state.collect { st ->
-                otaState = st
-            }
+            OtaUpdater.state.collect { st -> otaState = st }
         }
         scope.launch {
             rootAvailable = DeviceMonitor.checkRootAvailable()
@@ -117,14 +136,16 @@ class QingAppState(
                 delay(3000)
             }
         }
-        // Auto-check OTA at most once per hour if repo configured
         if (settings.otaAutoCheck && settings.otaRepo.isNotBlank()) {
             val elapsed = System.currentTimeMillis() - prefs.otaLastCheckedMs
             if (elapsed > 60L * 60L * 1000L) {
-                checkForUpdates(manual = false)
+                checkForUpdates(navigateToPage = false)
             }
         }
     }
+
+    fun activeDere(): DereType? =
+        BuiltInData.dereTypes.firstOrNull { it.id == settings.selectedDereId }
 
     fun updateSettings(transform: (QingSettings) -> QingSettings) {
         val next = transform(settings)
@@ -151,19 +172,36 @@ class QingAppState(
         activeCharacter = card
         chatMode = ChatMode.ROLEPLAY
         thinkingEnabled = card.deepPlotThink
+        if (settings.selectedDereId == "none" && card.defaultDereId != "none") {
+            updateSettings { it.copy(selectedDereId = card.defaultDereId) }
+        }
         messages.clear()
         seedCharacterGreeting(card)
+        companionServer.updateReaction(
+            character = card.name,
+            dere = activeDere()?.name.orEmpty(),
+            subtitle = card.greeting.take(180),
+            emotion = "happy",
+            motion = "wave",
+        )
         selectedTab = 0
         showNavDrawer = false
     }
 
-    fun addCustomCharacter(name: String, subtitle: String, persona: String, greeting: String, deepThink: Boolean) {
+    fun selectDere(dereId: String) {
+        updateSettings { it.copy(selectedDereId = dereId) }
+        companionServer.updateReaction(dere = activeDere()?.name.orEmpty())
+    }
+
+    fun addCustomCharacter(name: String, game: String, subtitle: String, persona: String, greeting: String, dereId: String, deepThink: Boolean) {
         val card = CharacterCard(
             id = "custom_${System.currentTimeMillis()}",
+            game = game.ifBlank { "Custom" },
             name = name.trim(),
-            subtitle = subtitle.trim().ifBlank { "Custom Persona" },
+            subtitle = subtitle.trim().ifBlank { "Custom RPG Persona" },
             persona = persona.trim(),
             greeting = greeting.trim(),
+            defaultDereId = dereId,
             deepPlotThink = deepThink,
         )
         characters.add(0, card)
@@ -196,7 +234,119 @@ class QingAppState(
         statusMessage = if (uri != null) "Custom homescreen sprite updated!" else "Reset to default QinAi sprite"
     }
 
-    // ---- GitHub API Key & OTA Actions ----
+    // ---- Single-File Custom Theme Import / Export ----
+
+    fun importThemeUri(uri: Uri) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                        ?: error("Unable to read selected theme file")
+                    val parsed = QinThemeSerializer.parse(raw).getOrThrow()
+                    raw to parsed
+                }
+            }
+            res.onSuccess { (raw, parsed) ->
+                updateSettings { it.copy(customThemeJson = raw, uiLook = QinLook.CUSTOM) }
+                statusMessage = "Loaded custom theme: ${parsed.name}"
+            }.onFailure { err ->
+                statusMessage = "Invalid theme JSON: ${err.message}"
+            }
+        }
+    }
+
+    fun exportThemeToUri(uri: Uri, currentColors: QinColors) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = QinThemeSerializer.export(currentColors.themeName.ifBlank { "QinAi Custom Theme" }, currentColors)
+                    appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open destination file")
+                }
+            }
+            statusMessage = res.fold(
+                onSuccess = { "Exported single-file theme (.json)!" },
+                onFailure = { "Export failed: ${it.message}" },
+            )
+        }
+    }
+
+    // ---- Companion Mode (VTuber 3D AI Server) ----
+
+    fun toggleCompanionServer() {
+        if (companionServerRunning) {
+            companionServer.stop()
+            companionServerRunning = false
+            statusMessage = "Companion 3D server stopped"
+        } else {
+            val res = companionServer.start(settings.companionPort)
+            res.onSuccess { p ->
+                companionServerRunning = true
+                val ip = companionServer.getLocalIpAddress()
+                companionLanUrl = "http://$ip:$p"
+                companionServer.updateReaction(
+                    character = activeCharacter.name,
+                    dere = activeDere()?.name.orEmpty(),
+                    showSubtitles = settings.companionSubtitles,
+                )
+                statusMessage = "Companion OBS Server live on port $p"
+            }.onFailure { err ->
+                statusMessage = "Failed to start server: ${err.message}"
+            }
+        }
+    }
+
+    fun triggerCompanionEmotion(emotion: String, motion: String = "bounce", subtitle: String? = null) {
+        companionEmotion = emotion
+        companionServer.updateReaction(
+            emotion = emotion,
+            motion = motion,
+            subtitle = subtitle,
+            character = activeCharacter.name,
+            dere = activeDere()?.name.orEmpty(),
+            showSubtitles = settings.companionSubtitles,
+        )
+    }
+
+    fun importCompanionModelUri(uri: Uri) {
+        scope.launch {
+            statusMessage = "Importing 3D avatar model…"
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val fileName = resolveDisplayName(uri) ?: "avatar_${System.currentTimeMillis()}.vrm"
+                    val target = File(companionDir, fileName)
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { out -> input.copyTo(out, 256 * 1024) }
+                    } ?: error("Unable to read 3D model file")
+                    target
+                }
+            }
+            res.onSuccess { file ->
+                companionServer.modelFile = file
+                companionModelName = file.name
+                updateSettings { it.copy(companionModelPath = file.absolutePath) }
+                companionServer.updateReaction(
+                    character = activeCharacter.name,
+                    emotion = "happy",
+                    motion = "wave",
+                )
+                statusMessage = "Loaded 3D model: ${file.name}"
+            }.onFailure { err ->
+                statusMessage = "3D model import failed: ${err.message}"
+            }
+        }
+    }
+
+    fun clearCompanionModel() {
+        companionServer.modelFile = null
+        companionModelName = null
+        updateSettings { it.copy(companionModelPath = null) }
+        companionServer.updateReaction()
+        statusMessage = "Switched back to built-in pixel companion"
+    }
+
+    // ---- GitHub API Key & Dedicated OTA Page ----
 
     fun verifyAndSaveGitHubToken(tokenInput: String) {
         val clean = tokenInput.trim()
@@ -252,9 +402,9 @@ class QingAppState(
         githubStatus = "OTA repository set to $normalized"
     }
 
-    fun checkForUpdates(manual: Boolean = true) {
-        if (manual) {
-            showOtaSheet = true
+    fun checkForUpdates(navigateToPage: Boolean = true) {
+        if (navigateToPage) {
+            selectedTab = 6
             otaDismissedToPill = false
         }
         scope.launch {
@@ -263,7 +413,7 @@ class QingAppState(
                 token = settings.githubToken.takeIf { it.isNotBlank() },
             )
             prefs.otaLastCheckedMs = System.currentTimeMillis()
-            if (!manual && OtaUpdater.state.value is OtaState.Available) {
+            if (!navigateToPage && OtaUpdater.state.value is OtaState.Available) {
                 otaDismissedToPill = true
             }
         }
@@ -282,9 +432,9 @@ class QingAppState(
         }
     }
 
-    // ---- Chat Generation ----
+    // ---- Chat Generation (Local JNI, Cloud API Key, or Local Server + Companion Tool Calling) ----
 
-    fun sendMessage(isCoverScreen: Boolean) {
+    fun sendMessage(isCompactScreen: Boolean) {
         val trimmed = inputText.trim()
         if (trimmed.isEmpty() || isGenerating) return
         inputText = ""
@@ -312,9 +462,14 @@ class QingAppState(
             ),
         )
 
-        val systemPrompt = buildSystemPrompt(isCoverScreen)
+        val companionActive = companionServerRunning && settings.companionToolCalling
+        if (companionActive) {
+            companionServer.updateReaction(emotion = "thinking", motion = "idle", speaking = true)
+        }
+
+        val systemPrompt = buildSystemPrompt(isCompactScreen, includeCompanionTool = companionActive)
         val historySnapshot = messages.dropLast(1).toList()
-        val maxTok = if (isCoverScreen) 384 else if (chatMode == ChatMode.ROLEPLAY) 512 else 1536
+        val maxTok = if (isCompactScreen) 384 else if (chatMode == ChatMode.ROLEPLAY) 512 else 1536
         val mode = chatMode
         val think = thinkingEnabled
 
@@ -327,10 +482,35 @@ class QingAppState(
                 val now = System.currentTimeMillis()
                 if (!force && now - lastUiPush < 35L) return
                 lastUiPush = now
+                val (cleanAnswer, reaction) = if (companionActive) {
+                    CompanionToolParser.extract(parser.answer)
+                } else {
+                    parser.answer to null
+                }
+                if (reaction != null) {
+                    companionEmotion = reaction.emotion
+                    companionServer.updateReaction(
+                        emotion = reaction.emotion,
+                        motion = reaction.motion,
+                        intensity = reaction.intensity,
+                        subtitle = cleanAnswer.takeLast(240),
+                        character = activeCharacter.name,
+                        dere = activeDere()?.name.orEmpty(),
+                        speaking = true,
+                        showSubtitles = settings.companionSubtitles,
+                    )
+                } else if (companionActive && cleanAnswer.isNotBlank()) {
+                    companionServer.updateReaction(
+                        subtitle = cleanAnswer.takeLast(240),
+                        speaking = true,
+                        showSubtitles = settings.companionSubtitles,
+                    )
+                }
+
                 if (assistantIdx < messages.size && messages[assistantIdx].id == assistantId) {
                     messages[assistantIdx] = messages[assistantIdx].copy(
                         thinking = parser.thinking,
-                        answer = parser.answer,
+                        answer = cleanAnswer,
                         isThinkingPhase = parser.isCurrentlyThinking,
                     )
                 }
@@ -346,6 +526,21 @@ class QingAppState(
                     topP = mode.topP,
                     topK = mode.topK,
                     repeatPenalty = mode.repeatPenalty,
+                    onToken = { chunk ->
+                        parser.feed(chunk)
+                        scope.launch(Dispatchers.Main) { pushUi(false) }
+                    },
+                )
+                EngineBackend.CLOUD_API -> engine.generateViaCloudApi(
+                    baseUrl = settings.cloudBaseUrl,
+                    apiKey = settings.cloudApiKey,
+                    modelId = settings.cloudModelId,
+                    systemPrompt = systemPrompt,
+                    history = historySnapshot,
+                    enableThinking = think,
+                    maxTokens = maxTok,
+                    temperature = mode.temperature,
+                    topP = mode.topP,
                     onToken = { chunk ->
                         parser.feed(chunk)
                         scope.launch(Dispatchers.Main) { pushUi(false) }
@@ -367,8 +562,24 @@ class QingAppState(
             }
 
             parser.finish()
+            val (finalClean, finalReaction) = if (companionActive) {
+                CompanionToolParser.extract(parser.answer)
+            } else {
+                parser.answer to null
+            }
+
+            if (companionActive) {
+                companionServer.updateReaction(
+                    emotion = finalReaction?.emotion ?: companionEmotion,
+                    motion = finalReaction?.motion ?: "idle",
+                    subtitle = finalClean.take(260),
+                    speaking = false,
+                    showSubtitles = settings.companionSubtitles,
+                )
+            }
+
             val tokSec = result.getOrElse { err ->
-                if (parser.answer.isBlank() && assistantIdx < messages.size) {
+                if (finalClean.isBlank() && assistantIdx < messages.size) {
                     messages[assistantIdx] = messages[assistantIdx].copy(
                         answer = "⚠ ${err.message ?: "Generation failed"}",
                         isStreaming = false,
@@ -382,7 +593,7 @@ class QingAppState(
                 val cur = messages[assistantIdx]
                 messages[assistantIdx] = cur.copy(
                     thinking = parser.thinking,
-                    answer = if (parser.answer.isNotBlank()) parser.answer else cur.answer,
+                    answer = if (finalClean.isNotBlank()) finalClean else cur.answer,
                     isStreaming = false,
                     isThinkingPhase = false,
                     tokensPerSec = tokSec,
@@ -399,19 +610,25 @@ class QingAppState(
         isGenerating = false
     }
 
-    private fun buildSystemPrompt(isCoverScreen: Boolean): String {
+    private fun buildSystemPrompt(isCompactScreen: Boolean, includeCompanionTool: Boolean): String {
         val base = when (chatMode) {
             ChatMode.CODING -> BuiltInData.codingSystemPrompt
             ChatMode.ROLEPLAY -> {
                 val c = activeCharacter
+                val dere = activeDere()
+                val dereBlock = if (dere != null) "\nDere Archetype (${dere.name}): ${dere.promptInstruction}" else ""
                 if (thinkingEnabled) {
-                    "You are a master roleplay actor. Briefly plan character subtext inside <think>...</think> (2-3 sentences), then reply strictly in character with dialogue and *actions*.\n\nCharacter: ${c.persona}"
+                    "You are a master roleplay actor. Briefly plan character subtext inside <think>...</think> (2-3 sentences), then reply strictly in character with natural dialogue and *actions*.\n\nGame: ${c.game}\nCharacter: ${c.persona}$dereBlock"
                 } else {
-                    "You are an immersive roleplay partner. Stay strictly in character, weave natural dialogue with vivid *actions and sensory details*, and never break the fourth wall.\n\nCharacter: ${c.persona}"
+                    "You are an immersive roleplay partner. Stay strictly in character, weave natural dialogue with vivid *actions and sensory details*, and never break the fourth wall.\n\nGame: ${c.game}\nCharacter: ${c.persona}$dereBlock"
                 }
             }
         }
-        return if (isCoverScreen) base + BuiltInData.coverSystemSuffix else base
+        return buildString {
+            append(base)
+            if (isCompactScreen) append(BuiltInData.compactScreenSuffix)
+            if (includeCompanionTool) append(CompanionToolParser.toolSystemPrompt)
+        }
     }
 
     // ---- Models ----
@@ -426,7 +643,7 @@ class QingAppState(
         localModels.addAll(found)
     }
 
-    fun loadLocalModel(model: LocalModelFile, isCoverScreen: Boolean) {
+    fun loadLocalModel(model: LocalModelFile, isCompactScreen: Boolean) {
         if (isLoadingModel) return
         isLoadingModel = true
         statusMessage = "Loading ${model.name}…"
@@ -434,7 +651,7 @@ class QingAppState(
             if (rootAvailable && settings.rootDropCacheOnLoad) {
                 DeviceMonitor.flushCleanCaches()
             }
-            val ctx = if (isCoverScreen) settings.coverContextSize else settings.contextSize
+            val ctx = if (isCompactScreen) settings.compactContextSize else settings.contextSize
             val res = engine.loadModel(
                 modelPath = model.path,
                 contextSize = ctx,
@@ -471,9 +688,7 @@ class QingAppState(
     }
 
     fun deleteLocalModel(model: LocalModelFile) {
-        if (engine.loadedModelPath == model.path) {
-            unloadModel()
-        }
+        if (engine.loadedModelPath == model.path) unloadModel()
         runCatching { File(model.path).delete() }
         refreshLocalModels()
     }
@@ -584,7 +799,7 @@ class QingAppState(
                 DeviceMonitor.flushCleanCaches().onSuccess { notes += "Caches flushed" }
             }
             if (settings.rootPerfCorePinning) {
-                DeviceMonitor.pinToPerformanceCores().onSuccess { notes += "Pinned to SD8G2 cores 3–7" }
+                DeviceMonitor.pinToPerformanceCores().onSuccess { notes += "Pinned to performance cores" }
             }
             if (settings.rootSafeOomAdj) {
                 DeviceMonitor.applyGentleOomScore().onSuccess { notes += "oom_score_adj=100" }
@@ -592,6 +807,11 @@ class QingAppState(
             ramSnapshot = DeviceMonitor.readRamSnapshot()
             statusMessage = if (notes.isEmpty()) "Enable at least one Root toggle first" else notes.joinToString(" · ")
         }
+    }
+
+    fun shutdown() {
+        stopGeneration()
+        companionServer.stop()
     }
 
     private fun resolveDisplayName(uri: Uri): String? {

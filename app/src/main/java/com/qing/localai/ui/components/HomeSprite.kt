@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.qing.localai.R
+import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -62,15 +63,16 @@ import kotlin.math.roundToInt
 
 private val PET_LINES = listOf(
     "Ready to debug!",
-    "One UI 7 RAM safe~",
+    "Memory safe & smooth~",
     "*sparkle sparkle*",
     "Ask me anything!",
 )
 
 /**
- * Animated pixel companion sprite for QinAi's home screen (inspired by cl0udly's PixelCloud).
+ * Animated pixel companion sprite for QinAi's home screen.
  * Displays the bundled custom chibi sprite (crisp FilterQuality.None) OR a user-selected
  * animated `.gif` URI via ImageDecoder + AnimatedImageDrawable.
+ * Automatically disables idle bobbing & sparkles when Power Saving Mode is enabled.
  */
 @Composable
 fun HomeSprite(
@@ -80,30 +82,40 @@ fun HomeSprite(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
+    val powerSaving = LocalPowerSavingMode.current
     val scope = rememberCoroutineScope()
     val bounceScale = remember { Animatable(1f) }
     var petIndex by remember { mutableIntStateOf(0) }
     var bubbleText by remember { mutableStateOf<String?>(null) }
 
-    val transition = rememberInfiniteTransition(label = "sprite_idle")
-    val bobDp by transition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isBusy) 900 else 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "sprite_bob",
-    )
-    val twinkle by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "sprite_twinkle",
-    )
+    val bobDp: Float
+    val twinkle: Float
+    if (powerSaving) {
+        bobDp = 0f
+        twinkle = 0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "sprite_idle")
+        val animatedBob by transition.animateFloat(
+            initialValue = -4f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (isBusy) 900 else 1900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sprite_bob",
+        )
+        val animatedTwinkle by transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sprite_twinkle",
+        )
+        bobDp = animatedBob
+        twinkle = animatedTwinkle
+    }
 
     Column(
         modifier = modifier,
@@ -140,22 +152,26 @@ fun HomeSprite(
                     scope.launch {
                         bubbleText = PET_LINES[petIndex % PET_LINES.size]
                         petIndex++
-                        bounceScale.snapTo(1.16f)
-                        bounceScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                        if (!powerSaving) {
+                            bounceScale.snapTo(1.16f)
+                            bounceScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                        }
                         delay(1800)
                         bubbleText = null
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Twinkling pixel sparkles flanking the sprite
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val p = 5.dp.toPx()
-                val sp = c.accent
-                drawRect(sp.copy(alpha = twinkle), Offset(size.toPx() * 0.08f, size.toPx() * 0.24f), Size(p, p))
-                drawRect(sp.copy(alpha = 1.25f - twinkle), Offset(size.toPx() * 1.06f, size.toPx() * 0.16f), Size(p, p))
-                drawRect(sp.copy(alpha = twinkle * 0.85f), Offset(size.toPx() * 1.08f, size.toPx() * 0.78f), Size(p * 0.8f, p * 0.8f))
-                drawRect(sp.copy(alpha = 1.15f - twinkle), Offset(size.toPx() * 0.10f, size.toPx() * 0.82f), Size(p * 0.8f, p * 0.8f))
+            // Twinkling pixel sparkles flanking the sprite (skipped in Power Saving Mode)
+            if (!powerSaving) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val p = 5.dp.toPx()
+                    val sp = c.accent
+                    drawRect(sp.copy(alpha = twinkle), Offset(size.toPx() * 0.08f, size.toPx() * 0.24f), Size(p, p))
+                    drawRect(sp.copy(alpha = 1.25f - twinkle), Offset(size.toPx() * 1.06f, size.toPx() * 0.16f), Size(p, p))
+                    drawRect(sp.copy(alpha = twinkle * 0.85f), Offset(size.toPx() * 1.08f, size.toPx() * 0.78f), Size(p * 0.8f, p * 0.8f))
+                    drawRect(sp.copy(alpha = 1.15f - twinkle), Offset(size.toPx() * 0.10f, size.toPx() * 0.82f), Size(p * 0.8f, p * 0.8f))
+                }
             }
 
             Box(

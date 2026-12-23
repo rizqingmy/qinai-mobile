@@ -176,7 +176,7 @@ fun ModelsScreen(
                                 },
                                 onClick = {
                                     if (!isLoaded && !state.isLoadingModel) {
-                                        state.loadLocalModel(file, isCoverScreen = isCover)
+                                        state.loadLocalModel(file, isCompactScreen = isCover)
                                     }
                                 },
                             )
