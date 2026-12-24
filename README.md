@@ -107,12 +107,14 @@ Switch effortlessly between three backends in **Settings**:
 
 ---
 
-## 🧠 Train Your Own QinAi-1.7B Model (Free Google Colab)
+## 🧠 Train Your Own Private QinAi-1.7B Model (Free Kaggle GPU or Colab)
 
-Want to fine-tune your own uncensored coding + roleplay `QinAi-1.7B-Q4_K_M.gguf`? Launch our ready-to-run Unsloth LoRA notebook on a free Colab T4 GPU:
+Want to fine-tune your own **private** uncensored coding + RPG roleplay `QinAi-1.7B-Q4_K_M.gguf`?
+- **Kaggle (Recommended — 30 hrs/week free `T4 × 2` / `P100`, 30 GB RAM, private Output tab)**: Download [`model/kaggle/QinAi_1_7B_Kaggle.ipynb`](model/kaggle/QinAi_1_7B_Kaggle.ipynb), import it into Kaggle, turn on **GPU T4 x2** + **Internet**, and click **Save & Run All**.
+- **Google Colab**:
 
 <p align="center">
-  <a href="https://colab.research.google.com/github/rizqingmy/qinai-mobile/blob/main/model/colab/QinAi_1_7B_Train_and_GGUF.ipynb">
+  <a href="https://colab.research.google.com/github/rizqingmy/qinai-mobile/blob/main/model/notebooks/QinAi_1_7B_Colab_T4.ipynb">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" height="32"/>
   </a>
 </p>
