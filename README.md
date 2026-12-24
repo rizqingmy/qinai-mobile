@@ -117,5 +117,5 @@ The built APK will be at `app/build/outputs/apk/debug/app-debug.apk`.
 ---
 
 <div align="center">
-  <sub>Made with 💜 by <b>rizqingmy</b> · Powered by <code>llama.cpp</code> & <code>suqi8/coui</code></sub>
+  <sub>Made with 💜 by <b>rizqingmy and his ai companion</b> · Powered by <code>llama.cpp</code> & <code>suqi8/coui</code></sub>
 </div>
