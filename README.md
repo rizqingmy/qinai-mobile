@@ -7,7 +7,6 @@
 [![Release](https://img.shields.io/github/v/release/rizqingmy/qinai-mobile?style=for-the-badge&color=B9A6F7&label=Latest%20APK&logo=android)](https://github.com/rizqingmy/qinai-mobile/releases/latest)
 [![Android](https://img.shields.io/badge/Android-13%2B%20ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/rizqingmy/qinai-mobile/releases)
 [![COUI](https://img.shields.io/badge/UI-ColorOS%2017%20Glass-7B61FF?style=for-the-badge)](https://github.com/suqi8/coui)
-[![Colab](https://img.shields.io/badge/Train%20Model-Google%20Colab-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white)](https://colab.research.google.com/github/rizqingmy/qinai-mobile/blob/main/model/colab/QinAi_1_7B_Train_and_GGUF.ipynb)
 
 **On-device ARM64 `llama.cpp` · Bring-Your-Own Cloud API Key · Foldable RPG & 18 Dere Roleplay · ColorOS 17 Frosted Glass · 3D VTuber Companion Server (OBS Ready)**
 
@@ -104,22 +103,6 @@ Switch effortlessly between three backends in **Settings**:
 1. Download **`QinAi-v1.2.0.apk`** from the [Latest GitHub Release](https://github.com/rizqingmy/qinai-mobile/releases/latest).
 2. Install the APK on any **Android 13+ (ARM64)** device.
 3. Open **Models** to download a local GGUF (100% offline), or open **Settings → Cloud AI Provider** to paste your own API key.
-
----
-
-## 🧠 Train Your Own Private QinAi-1.7B Model (Free Kaggle GPU or Colab)
-
-Want to fine-tune your own **private** uncensored coding + RPG roleplay `QinAi-1.7B-Q4_K_M.gguf`?
-- **Kaggle (Recommended — 30 hrs/week free `T4 × 2` / `P100`, 30 GB RAM, private Output tab)**: Download [`model/kaggle/QinAi_1_7B_Kaggle.ipynb`](model/kaggle/QinAi_1_7B_Kaggle.ipynb), import it into Kaggle, turn on **GPU T4 x2** + **Internet**, and click **Save & Run All**.
-- **Google Colab**:
-
-<p align="center">
-  <a href="https://colab.research.google.com/github/rizqingmy/qinai-mobile/blob/main/model/notebooks/QinAi_1_7B_Colab_T4.ipynb">
-    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" height="32"/>
-  </a>
-</p>
-
----
 
 ## 🛠️ Build From Source
 
