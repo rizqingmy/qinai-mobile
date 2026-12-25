@@ -267,28 +267,6 @@ private fun SettingsHubPage(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Status banner
-        state.statusMessage?.let { msg ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(c.surface.copy(alpha = 0.88f))
-                    .border(1.dp, c.border, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(msg, style = COUITheme.textStyles.bodyS, color = c.text, modifier = Modifier.weight(1f))
-                Text(
-                    text = "OK",
-                    style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.accent,
-                    modifier = Modifier.clickable { state.statusMessage = null },
-                )
-            }
-        }
-
         // MochyMusic Search Settings pill
         Box(
             modifier = Modifier
@@ -657,6 +635,7 @@ private fun CustomisationSubPage(
                     val styles = listOf(
                         QinLook.COLOROS_GLASS,
                         QinLook.KEQING_LAVENDER,
+                        QinLook.PIXEL_SKY,
                         QinLook.PAPER,
                         QinLook.NIGHT_SKY,
                     ) + if (!s.customThemeJson.isNullOrBlank()) listOf(QinLook.CUSTOM) else emptyList()
@@ -675,6 +654,42 @@ private fun CustomisationSubPage(
                                 style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (selected) c.onAccent else c.text,
                             )
+                        }
+                    }
+                }
+                if (s.uiLook == QinLook.PIXEL_SKY) {
+                    Text(
+                        text = "Pixelated Sky Weather · ${if (s.pixelSkyMode == com.qing.localai.ui.theme.PixelSkyMode.AUTO_LIVE) state.liveWeather.label else s.pixelSkyMode.label}",
+                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accent,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.qing.localai.ui.theme.PixelSkyMode.entries.forEach { mode ->
+                            val selected = s.pixelSkyMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) c.accent else c.surfaceHigh)
+                                    .border(1.dp, if (selected) c.accent else c.border, CircleShape)
+                                    .clickable {
+                                        state.updateSettings { it.copy(pixelSkyMode = mode) }
+                                        if (mode == com.qing.localai.ui.theme.PixelSkyMode.AUTO_LIVE) {
+                                            state.refreshLiveWeather()
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) c.onAccent else c.text,
+                                )
+                            }
                         }
                     }
                 }

@@ -55,11 +55,17 @@ import com.qing.localai.ui.components.qinSquircle
 import com.qing.localai.ui.coui.isCoverScreenWindow
 import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
+import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Settings
@@ -341,9 +347,12 @@ fun BlurredNowPlayingPlayer(
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
     compact: Boolean = false,
+    collapsible: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
+    var expanded by remember(collapsible, compact) { mutableStateOf(!collapsible && !compact) }
+
     if (info == null) {
         val shape = qinSquircle(18.dp)
         Row(
@@ -353,7 +362,7 @@ fun BlurredNowPlayingPlayer(
                 .background(c.surfaceHigh.copy(alpha = 0.8f))
                 .border(1.dp, c.border, shape)
                 .couiBounceClickable(onClick = onRequestPermission)
-                .padding(horizontal = 14.dp, vertical = if (compact) 9.dp else 12.dp),
+                .padding(horizontal = 14.dp, vertical = if (compact || collapsible) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -406,15 +415,16 @@ fun BlurredNowPlayingPlayer(
 
         val fg = if (info.artwork != null && !powerSaving) Color.White else c.text
         val fgDim = if (info.artwork != null && !powerSaving) Color.White.copy(alpha = 0.78f) else c.textDim
+        val showMini = if (collapsible) !expanded else compact
 
-        if (compact) {
-            // Compact mini-player for Z Flip 5 cover screen (leaves plenty of room for chats!)
+        if (showMini) {
+            // Minimized 1-row player with collapsible expand arrow
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (info.artwork != null) {
                     Image(
@@ -422,11 +432,25 @@ fun BlurredNowPlayingPlayer(
                         contentDescription = "Album Art",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(RoundedCornerShape(10.dp)),
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.accent.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MediaNoteVector(color = c.accent, modifier = Modifier.size(16.dp))
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (collapsible) Modifier.clickable { expanded = true } else Modifier),
+                ) {
                     Text(
                         text = info.title,
                         style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
@@ -439,22 +463,40 @@ fun BlurredNowPlayingPlayer(
                         style = COUITheme.textStyles.caption.copy(fontSize = 10.sp),
                         color = fgDim,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).couiBounceClickable(onClick = onPrev),
+                    modifier = Modifier.size(26.dp).clip(CircleShape).couiBounceClickable(onClick = onPrev),
                     contentAlignment = Alignment.Center,
-                ) { SkipVector(forward = false, color = fg, modifier = Modifier.size(16.dp)) }
+                ) { SkipVector(forward = false, color = fg, modifier = Modifier.size(15.dp)) }
                 Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).background(c.accent).couiBounceClickable(onClick = onPlayPause),
+                    modifier = Modifier.size(30.dp).clip(CircleShape).background(c.accent).couiBounceClickable(onClick = onPlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (info.isPlaying) PauseVector(c.onAccent, Modifier.size(14.dp)) else PlayVector(c.onAccent, Modifier.size(14.dp))
+                    if (info.isPlaying) PauseVector(c.onAccent, Modifier.size(13.dp)) else PlayVector(c.onAccent, Modifier.size(13.dp))
                 }
                 Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).couiBounceClickable(onClick = onNext),
+                    modifier = Modifier.size(26.dp).clip(CircleShape).couiBounceClickable(onClick = onNext),
                     contentAlignment = Alignment.Center,
-                ) { SkipVector(forward = true, color = fg, modifier = Modifier.size(16.dp)) }
+                ) { SkipVector(forward = true, color = fg, modifier = Modifier.size(15.dp)) }
+                if (collapsible) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .couiBounceClickable(onClick = { expanded = true }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = io.github.suqi8.coui.kmp.icon.COUIIcons.ExpandMore,
+                            contentDescription = "Expand player",
+                            tint = fg,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
             }
             return
         }
@@ -470,20 +512,42 @@ fun BlurredNowPlayingPlayer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (info.isPlaying) "Now Playing · ${info.appName}" else "Paused · ${info.appName}",
-                    style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (info.isPlaying) c.ok else fgDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (info.isPlaying) c.ok else fgDim),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (info.isPlaying) c.ok else fgDim),
+                    )
+                    Text(
+                        text = if (info.isPlaying) "Now Playing · ${info.appName}" else "Paused · ${info.appName}",
+                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (info.isPlaying) c.ok else fgDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (collapsible) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .couiBounceClickable(onClick = { expanded = false }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = io.github.suqi8.coui.kmp.icon.COUIIcons.ExpandLess,
+                            contentDescription = "Minimize player",
+                            tint = fg,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
             }
 
             Row(

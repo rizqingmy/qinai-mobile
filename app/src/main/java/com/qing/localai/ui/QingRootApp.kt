@@ -129,6 +129,7 @@ fun QingRootApp(
                 amoledDark = state.settings.amoledDark,
                 powerSavingMode = state.settings.powerSavingMode,
                 customThemeJson = state.settings.customThemeJson,
+                pixelSkyCondition = state.resolvedPixelSkyCondition(),
             ) {
                 QinMainShell(
                     state = state,
@@ -158,6 +159,7 @@ private fun QinMainShell(
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
+    val isCover = isCoverScreenWindow()
     val backdrop = rememberPageBackdrop()
     val scope = rememberCoroutineScope()
 
@@ -173,7 +175,7 @@ private fun QinMainShell(
     }
 
     // Real finger-tracking + ColorOS 17 spring physics for the slide-over drawer
-    val drawerWidthDp = 304.dp
+    val drawerWidthDp = if (isCover) 264.dp else 304.dp
     val drawerWidthPx = with(LocalDensity.current) { drawerWidthDp.toPx() }
     val drawerAnim = remember { Animatable(if (state.showNavDrawer) 1f else 0f) }
     var isDraggingDrawer by remember { mutableStateOf(false) }
@@ -430,6 +432,58 @@ private fun QinMainShell(
                     onDismiss = { state.showUsageOverlay = false },
                 )
             }
+
+            // Floating Incoming-Notification Style Event Chip (auto-appears & disappears from top!)
+            val activeToast = state.statusMessage
+            var displayedToast by remember { mutableStateOf("") }
+            LaunchedEffect(activeToast) {
+                if (!activeToast.isNullOrBlank()) {
+                    displayedToast = activeToast
+                    kotlinx.coroutines.delay(3200L)
+                    if (state.statusMessage == activeToast) {
+                        state.statusMessage = null
+                    }
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !activeToast.isNullOrBlank(),
+                enter = androidx.compose.animation.slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                ) { -it } + fadeIn(tween(180)) + scaleIn(initialScale = 0.92f),
+                exit = androidx.compose.animation.slideOutVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                ) { -it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 14.dp, end = 14.dp),
+            ) {
+                val toastShape = qinSquircle(22.dp)
+                Row(
+                    modifier = Modifier
+                        .clip(toastShape)
+                        .background(c.surfaceHigh.copy(alpha = 0.96f))
+                        .border(1.dp, c.accent.copy(alpha = 0.55f), toastShape)
+                        .clickable { state.statusMessage = null }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(c.accent),
+                    )
+                    Text(
+                        text = displayedToast,
+                        style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
+                        color = c.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -463,7 +517,7 @@ private fun QinDrawerSheet(
                 .padding(horizontal = 12.dp, vertical = if (isCover) 8.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Unified scrollable drawer body so Music Card NEVER crushes Recent Chats on Flip 5 cover screen!
+            // Unified scrollable drawer body so Profile, Music, Roleplay, Companion, Local Models & Recent Chats all scroll cleanly!
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -523,6 +577,7 @@ private fun QinDrawerSheet(
                         repeatOn = state.mediaRepeatOn,
                         powerSaving = powerSaving,
                         compact = isCover,
+                        collapsible = true,
                         onRequestPermission = { state.openNowPlayingSettings() },
                         onPrev = { state.mediaPrevious() },
                         onPlayPause = { state.mediaPlayPause() },

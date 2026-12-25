@@ -122,6 +122,7 @@ data class QingSettings(
     val remoteServerUrl: String = "",
     val remoteAuthToken: String = "",
     val uiLook: QinLook = QinLook.COLOROS_GLASS,
+    val pixelSkyMode: com.qing.localai.ui.theme.PixelSkyMode = com.qing.localai.ui.theme.PixelSkyMode.AUTO_LIVE,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val amoledDark: Boolean = false,
     val powerSavingMode: Boolean = false,

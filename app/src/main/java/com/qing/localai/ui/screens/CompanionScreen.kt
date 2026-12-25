@@ -127,27 +127,6 @@ fun CompanionScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                state.statusMessage?.let { msg ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface.copy(alpha = 0.88f))
-                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(msg, style = COUITheme.textStyles.bodyS, color = c.text, modifier = Modifier.weight(1f))
-                        Text(
-                            text = "OK",
-                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.accent,
-                            modifier = Modifier.clickable { state.statusMessage = null },
-                        )
-                    }
-                }
-
                 // Live Avatar Preview Stage
                 Box(
                     modifier = Modifier

@@ -1,6 +1,7 @@
 package com.qing.localai.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -684,14 +685,23 @@ enum class QinButtonStyle {
 
 /**
  * Ambient backdrop layer:
+ * - In Pixelated Sky: renders a retro pixel-art sky (Sunny, Cloudy, Rain, or Night) with drifting
+ *   pixel clouds, pixel sun/moon, twinkling stars, and animated rain streaks.
  * - In ColorOS 17 Glass / Keqing Lavender: paints soft luminous gradient orbs that give frosted glass depth.
  * - In Night Sky: paints subtle pixel stars & soft horizon cloud ridges.
- * - In Power Saving Mode: renders nothing to save GPU fill rate.
+ * - In Power Saving Mode: renders static pixel sky or skips orbs to save GPU fill rate.
  */
 @Composable
 fun NightSkyBackdrop(modifier: Modifier = Modifier) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
+    val skyCondition = com.qing.localai.ui.theme.LocalPixelSkyCondition.current
+
+    if (c.isPixelSky) {
+        PixelSkyBackdrop(condition = skyCondition, animate = !powerSaving, modifier = modifier)
+        return
+    }
+
     if (powerSaving) return
     if (!c.isNightSky && !c.isGlass) return
 
@@ -741,5 +751,178 @@ fun NightSkyBackdrop(modifier: Modifier = Modifier) {
             drawRect(cloudColor, Offset(size.width * 0.72f, 0f), Size(size.width * 0.28f, 18.dp.toPx()))
             drawRect(cloudColor, Offset(size.width * 0.78f, 18.dp.toPx()), Size(size.width * 0.14f, 10.dp.toPx()))
         }
+    }
+}
+
+@Composable
+private fun PixelSkyBackdrop(
+    condition: com.qing.localai.ui.theme.PixelSkyCondition,
+    animate: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cloudPhase: Float
+    val rainPhase: Float
+    val twinklePhase: Float
+    if (animate) {
+        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "pixel_sky_anim")
+        val cP by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 26000,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+            ),
+            label = "cloud_drift",
+        )
+        val rP by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 1200,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+            ),
+            label = "rain_fall",
+        )
+        val tP by inf.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 1800,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "star_twinkle",
+        )
+        cloudPhase = cP
+        rainPhase = rP
+        twinklePhase = tP
+    } else {
+        cloudPhase = 0.15f
+        rainPhase = 0.3f
+        twinklePhase = 0.75f
+    }
+
+    val bands = when (condition) {
+        com.qing.localai.ui.theme.PixelSkyCondition.SUNNY -> listOf(
+            Color(0xFF2B7CE0), Color(0xFF429BF2), Color(0xFF68BAFA), Color(0xFF93D4FF), Color(0xFFBCE6FF),
+        )
+        com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY -> listOf(
+            Color(0xFF3E4E66), Color(0xFF51647F), Color(0xFF687D99), Color(0xFF7D93AE), Color(0xFF95A8BF),
+        )
+        com.qing.localai.ui.theme.PixelSkyCondition.RAIN -> listOf(
+            Color(0xFF151E30), Color(0xFF1D2B42), Color(0xFF263854), Color(0xFF304666), Color(0xFF3A5273),
+        )
+        com.qing.localai.ui.theme.PixelSkyCondition.NIGHT -> listOf(
+            Color(0xFF0A0D1E), Color(0xFF101633), Color(0xFF172047), Color(0xFF202B5C), Color(0xFF2B3870),
+        )
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val px = 6.dp.toPx()
+        // Stepped pixel-art sky gradient bands
+        val bandH = size.height / bands.size
+        bands.forEachIndexed { idx, col ->
+            drawRect(col, Offset(0f, idx * bandH), Size(size.width, bandH + 2f))
+        }
+
+        // Pixel Sun (Sunny) or Pixel Crescent Moon + Stars (Night)
+        when (condition) {
+            com.qing.localai.ui.theme.PixelSkyCondition.SUNNY -> {
+                val sunX = size.width * 0.76f
+                val sunY = size.height * 0.16f
+                // Glow halo blocks
+                drawRect(Color(0x44FFE97D), Offset(sunX - px * 4, sunY - px * 4), Size(px * 10, px * 10))
+                drawRect(Color(0x88FFE466), Offset(sunX - px * 3, sunY - px * 3), Size(px * 8, px * 8))
+                // Crisp pixel sun core
+                drawRect(Color(0xFFFFD84D), Offset(sunX - px * 2, sunY - px * 2), Size(px * 6, px * 6))
+                drawRect(Color(0xFFFFF3A8), Offset(sunX - px, sunY - px), Size(px * 3, px * 3))
+            }
+            com.qing.localai.ui.theme.PixelSkyCondition.NIGHT -> {
+                // Twinkling pixel stars
+                val stars = listOf(
+                    0.08f to 0.08f, 0.18f to 0.19f, 0.31f to 0.11f, 0.44f to 0.07f,
+                    0.56f to 0.16f, 0.67f to 0.09f, 0.85f to 0.12f, 0.12f to 0.33f,
+                    0.29f to 0.28f, 0.48f to 0.31f, 0.72f to 0.26f, 0.90f to 0.34f,
+                    0.21f to 0.46f, 0.62f to 0.42f, 0.81f to 0.48f,
+                )
+                stars.forEachIndexed { i, (fx, fy) ->
+                    val alpha = if (i % 2 == 0) twinklePhase else (1.25f - twinklePhase).coerceIn(0.2f, 1f)
+                    val sSize = if (i % 4 == 0) px * 1.0f else px * 0.65f
+                    drawRect(Color(0xFFF5F3FF).copy(alpha = alpha), Offset(size.width * fx, size.height * fy), Size(sSize, sSize))
+                }
+                // Pixel crescent moon
+                val mx = size.width * 0.76f
+                val my = size.height * 0.15f
+                drawRect(Color(0x33D8CCFF), Offset(mx - px * 3, my - px * 3), Size(px * 8, px * 8))
+                drawRect(Color(0xFFFFF5CC), Offset(mx - px * 2, my - px * 2), Size(px * 5, px * 5))
+                drawRect(bands[1], Offset(mx, my - px * 2), Size(px * 3, px * 3))
+            }
+            else -> Unit
+        }
+
+        // Drifting retro pixel clouds
+        val cloudMain = when (condition) {
+            com.qing.localai.ui.theme.PixelSkyCondition.SUNNY -> Color(0xF2FFFFFF)
+            com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY -> Color(0xE0D4DEE8)
+            com.qing.localai.ui.theme.PixelSkyCondition.RAIN -> Color(0xD94B5F7A)
+            com.qing.localai.ui.theme.PixelSkyCondition.NIGHT -> Color(0x8824305E)
+        }
+        val cloudShade = when (condition) {
+            com.qing.localai.ui.theme.PixelSkyCondition.SUNNY -> Color(0xCCD8EEFF)
+            com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY -> Color(0xCC9EB1C7)
+            com.qing.localai.ui.theme.PixelSkyCondition.RAIN -> Color(0xCC33445C)
+            com.qing.localai.ui.theme.PixelSkyCondition.NIGHT -> Color(0x88182247)
+        }
+
+        fun drawPixelCloud(cx: Float, cy: Float, scale: Float) {
+            val u = px * scale
+            drawRect(cloudMain, Offset(cx + u * 2, cy), Size(u * 6, u * 2))
+            drawRect(cloudMain, Offset(cx + u, cy + u), Size(u * 9, u * 2))
+            drawRect(cloudMain, Offset(cx, cy + u * 2), Size(u * 11, u * 2))
+            drawRect(cloudShade, Offset(cx + u, cy + u * 3.2f), Size(u * 9, u * 0.9f))
+        }
+
+        val span = size.width + px * 24
+        val c1x = ((cloudPhase * span) % span) - px * 12
+        val c2x = (((cloudPhase + 0.42f) * span) % span) - px * 12
+        val c3x = (((cloudPhase + 0.74f) * span) % span) - px * 12
+        drawPixelCloud(c1x, size.height * 0.12f, 1.15f)
+        drawPixelCloud(c2x, size.height * 0.25f, 0.9f)
+        if (condition == com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY ||
+            condition == com.qing.localai.ui.theme.PixelSkyCondition.RAIN
+        ) {
+            drawPixelCloud(c3x, size.height * 0.18f, 1.35f)
+        }
+
+        // Animated pixel rain streaks
+        if (condition == com.qing.localai.ui.theme.PixelSkyCondition.RAIN) {
+            val dropColor = Color(0x999AD5FF)
+            val cols = 14
+            for (i in 0 until cols) {
+                val xFrac = (i + 0.35f) / cols
+                val yOffset = ((rainPhase + (i * 0.17f)) % 1f) * (size.height + px * 8) - px * 4
+                val dx = size.width * xFrac - (yOffset * 0.12f)
+                val wrappedX = ((dx % size.width) + size.width) % size.width
+                drawRect(dropColor, Offset(wrappedX, yOffset), Size(px * 0.45f, px * 2.4f))
+            }
+        }
+
+        // Subtle pixel hill / horizon silhouette at very bottom
+        val hillColor = when (condition) {
+            com.qing.localai.ui.theme.PixelSkyCondition.SUNNY -> Color(0x554FA866)
+            com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY -> Color(0x443B4E63)
+            com.qing.localai.ui.theme.PixelSkyCondition.RAIN -> Color(0x5518283B)
+            com.qing.localai.ui.theme.PixelSkyCondition.NIGHT -> Color(0x66101836)
+        }
+        val baseY = size.height - px * 5
+        drawRect(hillColor, Offset(0f, baseY + px * 2), Size(size.width, px * 4))
+        drawRect(hillColor, Offset(size.width * 0.08f, baseY), Size(size.width * 0.34f, px * 2))
+        drawRect(hillColor, Offset(size.width * 0.56f, baseY + px), Size(size.width * 0.36f, px * 2))
     }
 }

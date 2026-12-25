@@ -118,6 +118,7 @@ fun ChatScreen(
     val haptic = rememberCouiHaptic()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var showPlusMenu by remember { mutableStateOf(false) }
 
     val lastLen = state.messages.lastOrNull()?.let { it.answer.length + it.thinking.length } ?: 0
     LaunchedEffect(state.messages.size, lastLen) {
@@ -338,50 +339,6 @@ fun ChatScreen(
                 }
             }
 
-            var showPlusMenu by remember { mutableStateOf(false) }
-
-            // Floating "+" Actions Popup Menu (anchored right above the composer)
-            AnimatedVisibility(
-                visible = showPlusMenu,
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(120)),
-                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(220.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(c.surfaceHigh.copy(alpha = 0.96f))
-                        .border(1.dp, c.border, RoundedCornerShape(22.dp))
-                        .padding(vertical = 6.dp),
-                ) {
-                    ComposerMenuRow("Photos", COUIIcons.Image) {
-                        showPlusMenu = false
-                        onPickPhoto()
-                    }
-                    ComposerMenuRow("Files", COUIIcons.File) {
-                        showPlusMenu = false
-                        onPickFile()
-                    }
-                    ComposerMenuRow("Models", COUIIcons.Download) {
-                        showPlusMenu = false
-                        state.selectedTab = 2
-                    }
-                    ComposerMenuRow("Roleplay", COUIIcons.Contacts) {
-                        showPlusMenu = false
-                        state.selectedTab = 1
-                    }
-                    ComposerMenuRow("Companion 3D", COUIIcons.Favorites) {
-                        showPlusMenu = false
-                        state.selectedTab = 5
-                    }
-                    ComposerMenuRow("Remote Actions", COUIIcons.Link) {
-                        showPlusMenu = false
-                        onOpenRemote()
-                    }
-                }
-            }
-
             // Morphing Bottom Composer
             Cl0udlyComposer(
                 value = state.inputText,
@@ -408,6 +365,63 @@ fun ChatScreen(
                 },
             )
         }
+
+        // Floating "+" Actions Popup Menu overlay (never crushes or overlaps chat layout!)
+        if (showPlusMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { showPlusMenu = false },
+            )
+        }
+        AnimatedVisibility(
+            visible = showPlusMenu,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 4 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 5 },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(start = 12.dp, bottom = if (isCover) 58.dp else 68.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(if (isCover) 196.dp else 220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.surfaceHigh.copy(alpha = 0.97f))
+                    .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                    .padding(vertical = 6.dp),
+            ) {
+                ComposerMenuRow("Photos", COUIIcons.Image) {
+                    showPlusMenu = false
+                    onPickPhoto()
+                }
+                ComposerMenuRow("Files", COUIIcons.File) {
+                    showPlusMenu = false
+                    onPickFile()
+                }
+                ComposerMenuRow("Models", COUIIcons.Download) {
+                    showPlusMenu = false
+                    state.selectedTab = 2
+                }
+                ComposerMenuRow("Roleplay", COUIIcons.Contacts) {
+                    showPlusMenu = false
+                    state.selectedTab = 1
+                }
+                ComposerMenuRow("Companion 3D", COUIIcons.Favorites) {
+                    showPlusMenu = false
+                    state.selectedTab = 5
+                }
+                ComposerMenuRow("Remote Actions", COUIIcons.Link) {
+                    showPlusMenu = false
+                    onOpenRemote()
+                }
+            }
+        }
     }
 }
 
@@ -422,7 +436,7 @@ private fun ComposerMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -475,7 +489,8 @@ private fun QinHomeHero(
         HomeSprite(
             customSpriteUri = state.settings.customSpriteUri,
             isBusy = state.isGenerating || state.isLoadingModel,
-            size = if (isCover) 68.dp else 132.dp,
+            size = if (isCover) 108.dp else 164.dp,
+            walkRangeDp = if (isCover) 54.dp else 86.dp,
         )
 
         Spacer(Modifier.height(if (isCover) 6.dp else 14.dp))
@@ -1011,9 +1026,11 @@ private fun Cl0udlyComposer(
 ) {
     val c = LocalQinColors.current
     var focused by remember { mutableStateOf(false) }
-    val expanded = focused || value.contains('\n') || value.length > 36
+    val multiLine = value.contains('\n') || value.length > 36
+    val expanded = focused || multiLine
     val corner by animateDpAsState(targetValue = if (expanded) 22.dp else 30.dp, label = "composer_corner")
     val borderColor = if (focused) c.text.copy(alpha = 0.72f) else c.textDim.copy(alpha = 0.35f)
+    val btnSize = if (isCover) 36.dp else 42.dp
 
     Row(
         modifier = Modifier
@@ -1022,13 +1039,13 @@ private fun Cl0udlyComposer(
             .clip(RoundedCornerShape(corner))
             .background(c.surfaceHigh.copy(alpha = 0.94f))
             .border(1.dp, borderColor, RoundedCornerShape(corner))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = if (multiLine) Alignment.Bottom else Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(if (isCover) 36.dp else 42.dp)
+                .size(btnSize)
                 .clip(CircleShape)
                 .background(c.surface)
                 .border(1.dp, c.border, CircleShape)
@@ -1037,7 +1054,7 @@ private fun Cl0udlyComposer(
         ) {
             Icon(
                 imageVector = COUIIcons.Add,
-                contentDescription = "Models or Characters",
+                contentDescription = "Quick Actions",
                 tint = c.text,
                 modifier = Modifier.size(18.dp),
             )
@@ -1046,7 +1063,7 @@ private fun Cl0udlyComposer(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 10.dp, horizontal = 4.dp),
+                .padding(vertical = if (multiLine) 8.dp else 4.dp, horizontal = 2.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
@@ -1074,7 +1091,7 @@ private fun Cl0udlyComposer(
         val actionTint = if (isGenerating || value.isNotBlank()) c.bg else c.textMuted
         Box(
             modifier = Modifier
-                .size(if (isCover) 36.dp else 42.dp)
+                .size(btnSize)
                 .clip(CircleShape)
                 .background(actionBg)
                 .clickable(enabled = isGenerating || value.isNotBlank()) {

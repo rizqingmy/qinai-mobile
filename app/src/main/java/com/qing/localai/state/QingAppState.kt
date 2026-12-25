@@ -133,6 +133,9 @@ class QingAppState(
     var rootAvailable by mutableStateOf(false)
     var isFlexMode by mutableStateOf(false)
 
+    // Pixelated Sky Live Weather & Time state
+    var liveWeather by mutableStateOf(com.qing.localai.system.PixelSkyWeather.timeFallback())
+
     private val modelsDir: File
         get() = File(appContext.filesDir, "models").apply { mkdirs() }
 
@@ -146,11 +149,25 @@ class QingAppState(
             if (f.exists()) companionServer.modelFile = f
         }
         refreshLocalModels()
+        // Auto-restore the last selected local GGUF model after quitting/reopening the app
+        val savedPath = prefs.lastLoadedModelPath
+        if (settings.backend == EngineBackend.ON_DEVICE_JNI && savedPath.isNotBlank()) {
+            val savedModel = localModels.firstOrNull { it.path == savedPath }
+                ?: File(savedPath).takeIf { it.exists() && it.isFile }?.let {
+                    LocalModelFile(name = it.name, path = it.absolutePath, sizeMb = it.length() / (1024 * 1024))
+                }
+            if (savedModel != null) {
+                loadLocalModel(savedModel, isCompactScreen = false, silent = true)
+            }
+        }
         scope.launch {
             OtaUpdater.state.collect { st -> otaState = st }
         }
         scope.launch {
             rootAvailable = DeviceMonitor.checkRootAvailable()
+        }
+        scope.launch {
+            liveWeather = com.qing.localai.system.PixelSkyWeather.fetchLiveOrFallback(forceRefresh = false)
         }
         scope.launch {
             while (isActive) {
@@ -169,6 +186,21 @@ class QingAppState(
             if (elapsed > 60L * 60L * 1000L) {
                 checkForUpdates(navigateToPage = false)
             }
+        }
+    }
+
+    fun resolvedPixelSkyCondition(): com.qing.localai.ui.theme.PixelSkyCondition = when (settings.pixelSkyMode) {
+        com.qing.localai.ui.theme.PixelSkyMode.AUTO_LIVE -> liveWeather.condition
+        com.qing.localai.ui.theme.PixelSkyMode.SUNNY -> com.qing.localai.ui.theme.PixelSkyCondition.SUNNY
+        com.qing.localai.ui.theme.PixelSkyMode.CLOUDY -> com.qing.localai.ui.theme.PixelSkyCondition.CLOUDY
+        com.qing.localai.ui.theme.PixelSkyMode.RAIN -> com.qing.localai.ui.theme.PixelSkyCondition.RAIN
+        com.qing.localai.ui.theme.PixelSkyMode.NIGHT -> com.qing.localai.ui.theme.PixelSkyCondition.NIGHT
+    }
+
+    fun refreshLiveWeather() {
+        scope.launch {
+            liveWeather = com.qing.localai.system.PixelSkyWeather.fetchLiveOrFallback(forceRefresh = true)
+            statusMessage = "Sky synced: ${liveWeather.label}"
         }
     }
 
@@ -891,10 +923,10 @@ class QingAppState(
         localModels.addAll(found)
     }
 
-    fun loadLocalModel(model: LocalModelFile, isCompactScreen: Boolean) {
+    fun loadLocalModel(model: LocalModelFile, isCompactScreen: Boolean, silent: Boolean = false) {
         if (isLoadingModel) return
         isLoadingModel = true
-        statusMessage = "Loading ${model.name}…"
+        if (!silent) statusMessage = "Loading ${model.name}…"
         scope.launch {
             if (rootAvailable && settings.rootDropCacheOnLoad) {
                 DeviceMonitor.flushCleanCaches()
@@ -909,16 +941,21 @@ class QingAppState(
             )
             res.onSuccess {
                 loadedModelName = model.name
+                prefs.lastLoadedModelPath = model.path
                 if (rootAvailable && settings.rootPerfCorePinning) {
                     DeviceMonitor.pinToPerformanceCores()
                 }
                 if (rootAvailable && settings.rootSafeOomAdj) {
                     DeviceMonitor.applyGentleOomScore()
                 }
-                statusMessage = "Loaded ${model.name} (ctx=$ctx, Q8 KV=${settings.useQ8KvCache})"
+                statusMessage = if (silent) {
+                    "Restored ${model.name.removeSuffix(".gguf")}"
+                } else {
+                    "Loaded ${model.name.removeSuffix(".gguf")} (ctx=$ctx)"
+                }
             }.onFailure { err ->
                 loadedModelName = null
-                statusMessage = err.message ?: "Failed to load model"
+                if (!silent) statusMessage = err.message ?: "Failed to load model"
             }
             isLoadingModel = false
             ramSnapshot = DeviceMonitor.readRamSnapshot()
@@ -930,6 +967,7 @@ class QingAppState(
             stopGeneration()
             engine.unload()
             loadedModelName = null
+            prefs.lastLoadedModelPath = ""
             statusMessage = "Model unloaded — RAM released"
             ramSnapshot = DeviceMonitor.readRamSnapshot()
         }
@@ -1038,22 +1076,34 @@ class QingAppState(
 
     fun applyRootTuneNow() {
         scope.launch {
-            if (!rootAvailable) {
-                statusMessage = "Root (su) not detected on this device"
+            statusMessage = "Requesting root (su)…"
+            val beforeRam = DeviceMonitor.readRamSnapshot().availableMb
+            val hasRoot = DeviceMonitor.checkRootAvailable()
+            rootAvailable = hasRoot
+            if (!hasRoot) {
+                statusMessage = "Root (su) denied — grant QinAi in Magisk / KernelSU / APatch"
                 return@launch
             }
-            val notes = mutableListOf<String>()
-            if (settings.rootDropCacheOnLoad) {
-                DeviceMonitor.flushCleanCaches().onSuccess { notes += "Caches flushed" }
-            }
-            if (settings.rootPerfCorePinning) {
-                DeviceMonitor.pinToPerformanceCores().onSuccess { notes += "Pinned to performance cores" }
-            }
-            if (settings.rootSafeOomAdj) {
-                DeviceMonitor.applyGentleOomScore().onSuccess { notes += "oom_score_adj=100" }
-            }
+            // If user tapped Apply without toggling any switch, apply safe defaults (cache flush + OOM adj)
+            val anySelected = settings.rootDropCacheOnLoad || settings.rootPerfCorePinning || settings.rootSafeOomAdj
+            val drop = if (anySelected) settings.rootDropCacheOnLoad else true
+            val pin = if (anySelected) settings.rootPerfCorePinning else true
+            val oom = if (anySelected) settings.rootSafeOomAdj else true
+
+            val res = DeviceMonitor.applyRootTuningBatch(
+                dropCaches = drop,
+                pinPerfCores = pin,
+                safeOomAdj = oom,
+            )
             ramSnapshot = DeviceMonitor.readRamSnapshot()
-            statusMessage = if (notes.isEmpty()) "Enable at least one Root toggle first" else notes.joinToString(" · ")
+            val freed = (ramSnapshot.availableMb - beforeRam).coerceAtLeast(0L)
+            statusMessage = res.fold(
+                onSuccess = { notes ->
+                    val ramNote = if (freed > 0L) " (+${freed} MB free)" else ""
+                    if (notes.isEmpty()) "Root active$ramNote" else "${notes.joinToString(" · ")}$ramNote"
+                },
+                onFailure = { err -> err.message ?: "Root tuning failed" },
+            )
         }
     }
 

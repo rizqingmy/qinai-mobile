@@ -14,9 +14,25 @@ import kotlinx.serialization.json.Json
 enum class QinLook(val label: String, val subtitle: String) {
     COLOROS_GLASS("ColorOS 17 Glass", "Translucent frosted blur surfaces & smooth depth"),
     KEQING_LAVENDER("Keqing Lavender", "Soft electro-violet & starlit lavender accents"),
+    PIXEL_SKY("Pixelated Sky", "Retro animated pixel sky with sunny, cloudy, rain, night & live weather"),
     PAPER("Paper & Ink", "Warm minimal paper & crisp ink contrast"),
     NIGHT_SKY("Night Sky", "Deep slate sky with subtle pixel stars"),
     CUSTOM("Custom Theme (.json)", "Loaded from a single theme JSON file"),
+}
+
+enum class PixelSkyMode(val label: String) {
+    AUTO_LIVE("Auto (Time + Weather)"),
+    SUNNY("Sunny"),
+    CLOUDY("Cloudy"),
+    RAIN("Rain"),
+    NIGHT("Night"),
+}
+
+enum class PixelSkyCondition {
+    SUNNY,
+    CLOUDY,
+    RAIN,
+    NIGHT,
 }
 
 enum class ThemeMode(val label: String) {
@@ -45,6 +61,7 @@ data class QinColors(
     val isDark: Boolean,
     val isNightSky: Boolean,
     val isGlass: Boolean,
+    val isPixelSky: Boolean = false,
     val themeName: String = "",
 )
 
@@ -317,8 +334,101 @@ private val NightSkyLight = QinColors(
     themeName = "Night Sky Light",
 )
 
+private val PixelSkySunny = QinColors(
+    bg = Color(0xFF4CA9F5),
+    surface = Color(0xD91A3B63),
+    surfaceHigh = Color(0xEB224C7E),
+    userBubble = Color(0xFF285B94),
+    codeBg = Color(0xFF122B4A),
+    text = Color(0xFFFFFFFF),
+    textDim = Color(0xFFE1F0FF),
+    textMuted = Color(0xFFB5D6F7),
+    border = Color(0x59FFFFFF),
+    accent = Color(0xFFFFD859),
+    onAccent = Color(0xFF1E293B),
+    inlineCodeText = Color(0xFFFFE58A),
+    ok = Color(0xFF6EE7B7),
+    warn = Color(0xFFFDE047),
+    danger = Color(0xFFFCA5A5),
+    isDark = true,
+    isNightSky = false,
+    isGlass = true,
+    isPixelSky = true,
+    themeName = "Pixelated Sky · Sunny",
+)
+
+private val PixelSkyCloudy = QinColors(
+    bg = Color(0xFF566B85),
+    surface = Color(0xD9273447),
+    surfaceHigh = Color(0xEB33435A),
+    userBubble = Color(0xFF3A4D68),
+    codeBg = Color(0xFF1B2533),
+    text = Color(0xFFF8FAFC),
+    textDim = Color(0xFFCBD5E1),
+    textMuted = Color(0xFF94A3B8),
+    border = Color(0x4DFFFFFF),
+    accent = Color(0xFF93C5FD),
+    onAccent = Color(0xFF0F172A),
+    inlineCodeText = Color(0xFFBAE6FD),
+    ok = Color(0xFF6EE7B7),
+    warn = Color(0xFFFCD34D),
+    danger = Color(0xFFFCA5A5),
+    isDark = true,
+    isNightSky = false,
+    isGlass = true,
+    isPixelSky = true,
+    themeName = "Pixelated Sky · Cloudy",
+)
+
+private val PixelSkyRain = QinColors(
+    bg = Color(0xFF223047),
+    surface = Color(0xDF162133),
+    surfaceHigh = Color(0xEE1E2D45),
+    userBubble = Color(0xFF243857),
+    codeBg = Color(0xFF101826),
+    text = Color(0xFFEDF4FF),
+    textDim = Color(0xFFB2C7E5),
+    textMuted = Color(0xFF7B95B8),
+    border = Color(0x478CC4FF),
+    accent = Color(0xFF7CC4FF),
+    onAccent = Color(0xFF0B1626),
+    inlineCodeText = Color(0xFF9BD4FF),
+    ok = Color(0xFF5EEAD4),
+    warn = Color(0xFFFBBF24),
+    danger = Color(0xFFF87171),
+    isDark = true,
+    isNightSky = false,
+    isGlass = true,
+    isPixelSky = true,
+    themeName = "Pixelated Sky · Rain",
+)
+
+private val PixelSkyNight = QinColors(
+    bg = Color(0xFF10152B),
+    surface = Color(0xDF171F3D),
+    surfaceHigh = Color(0xEE212C54),
+    userBubble = Color(0xFF293666),
+    codeBg = Color(0xFF0B0E1E),
+    text = Color(0xFFF1F4FF),
+    textDim = Color(0xFFB3BFE6),
+    textMuted = Color(0xFF7D8CB8),
+    border = Color(0x47B7A8FF),
+    accent = Color(0xFFC4B5FD),
+    onAccent = Color(0xFF111428),
+    inlineCodeText = Color(0xFFA5B4FC),
+    ok = Color(0xFF6EE7B7),
+    warn = Color(0xFFFDE68A),
+    danger = Color(0xFFFCA5A5),
+    isDark = true,
+    isNightSky = true,
+    isGlass = true,
+    isPixelSky = true,
+    themeName = "Pixelated Sky · Night",
+)
+
 val LocalQinColors = staticCompositionLocalOf { ColorOsGlassDark }
 val LocalPowerSavingMode = staticCompositionLocalOf { false }
+val LocalPixelSkyCondition = staticCompositionLocalOf { PixelSkyCondition.NIGHT }
 
 @Composable
 fun QinTheme(
@@ -327,6 +437,7 @@ fun QinTheme(
     amoledDark: Boolean,
     powerSavingMode: Boolean,
     customThemeJson: String? = null,
+    pixelSkyCondition: PixelSkyCondition = PixelSkyCondition.NIGHT,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -342,11 +453,17 @@ fun QinTheme(
     val base = customParsed ?: when (look) {
         QinLook.COLOROS_GLASS -> if (dark) ColorOsGlassDark else ColorOsGlassLight
         QinLook.KEQING_LAVENDER -> if (dark) KeqingLavenderDark else KeqingLavenderLight
+        QinLook.PIXEL_SKY -> when (pixelSkyCondition) {
+            PixelSkyCondition.SUNNY -> PixelSkySunny
+            PixelSkyCondition.CLOUDY -> PixelSkyCloudy
+            PixelSkyCondition.RAIN -> PixelSkyRain
+            PixelSkyCondition.NIGHT -> PixelSkyNight
+        }
         QinLook.PAPER -> if (dark) PaperDark else PaperLight
         QinLook.NIGHT_SKY -> if (dark) NightSkyDark else NightSkyLight
         QinLook.CUSTOM -> if (dark) ColorOsGlassDark else ColorOsGlassLight
     }
-    val colors = if (base.isDark && amoledDark) {
+    val colors = if (base.isDark && amoledDark && !base.isPixelSky) {
         base.copy(
             bg = Color(0xFF000000),
             surface = Color(0xFF0E0E12),
@@ -360,6 +477,7 @@ fun QinTheme(
     CompositionLocalProvider(
         LocalQinColors provides colors,
         LocalPowerSavingMode provides powerSavingMode,
+        LocalPixelSkyCondition provides pixelSkyCondition,
     ) {
         content()
     }

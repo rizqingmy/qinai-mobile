@@ -78,13 +78,17 @@ private val PET_LINES = listOf(
 fun HomeSprite(
     customSpriteUri: String?,
     isBusy: Boolean,
-    size: Dp = 132.dp,
+    size: Dp = 164.dp,
+    walkRangeDp: Dp = 76.dp,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
     val scope = rememberCoroutineScope()
     val bounceScale = remember { Animatable(1f) }
+    val walkX = remember { Animatable(0f) }
+    var facingLeft by remember { mutableStateOf(false) }
+    var isWalking by remember { mutableStateOf(false) }
     var petIndex by remember { mutableIntStateOf(0) }
     var bubbleText by remember { mutableStateOf<String?>(null) }
     var isBlinking by remember { mutableStateOf(false) }
@@ -97,7 +101,7 @@ fun HomeSprite(
         }
         var cycle = 0
         while (true) {
-            delay(2800L + ((cycle * 791L) % 2400L))
+            delay(2600L + ((cycle * 791L) % 2400L))
             isBlinking = true
             delay(145L)
             isBlinking = false
@@ -111,6 +115,35 @@ fun HomeSprite(
         }
     }
 
+    // Cute autonomous walking patrol across the home screen (pauses to blink/idle, flips direction)
+    androidx.compose.runtime.LaunchedEffect(powerSaving, walkRangeDp) {
+        if (powerSaving || walkRangeDp <= 0.dp) {
+            isWalking = false
+            walkX.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val maxOffset = walkRangeDp.value
+        val targets = listOf(maxOffset, -maxOffset * 0.45f, -maxOffset, 0f, maxOffset * 0.65f, -maxOffset * 0.8f)
+        var step = 0
+        while (true) {
+            // Brief idle pause before walking to next spot
+            isWalking = false
+            delay(1400L + ((step * 613L) % 1400L))
+            val nextX = targets[step % targets.size]
+            val delta = nextX - walkX.value
+            if (kotlin.math.abs(delta) > 4f) {
+                facingLeft = delta < 0f
+                isWalking = true
+                val durationMs = ((kotlin.math.abs(delta) / 48f) * 1000f).roundToInt().coerceIn(700, 3200)
+                walkX.animateTo(
+                    targetValue = nextX,
+                    animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+                )
+            }
+            step++
+        }
+    }
+
     val bobDp: Float
     val twinkle: Float
     if (powerSaving) {
@@ -119,10 +152,17 @@ fun HomeSprite(
     } else {
         val transition = rememberInfiniteTransition(label = "sprite_idle")
         val animatedBob by transition.animateFloat(
-            initialValue = -4f,
-            targetValue = 4f,
+            initialValue = if (isWalking) -6f else -3f,
+            targetValue = if (isWalking) 2f else 3f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = if (isBusy) 900 else 1900, easing = FastOutSlowInEasing),
+                animation = tween(
+                    durationMillis = when {
+                        isWalking -> 260
+                        isBusy -> 750
+                        else -> 1800
+                    },
+                    easing = FastOutSlowInEasing,
+                ),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "sprite_bob",
@@ -143,7 +183,7 @@ fun HomeSprite(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AnimatedVisibility(
             visible = bubbleText != null || isBusy,
@@ -152,6 +192,7 @@ fun HomeSprite(
         ) {
             Box(
                 modifier = Modifier
+                    .offset { IntOffset(walkX.value.dp.toPx().roundToInt(), 0) }
                     .clip(RoundedCornerShape(14.dp))
                     .background(c.surfaceHigh)
                     .border(1.dp, c.border, RoundedCornerShape(14.dp))
@@ -167,7 +208,8 @@ fun HomeSprite(
 
         Box(
             modifier = Modifier
-                .size(size + 28.dp)
+                .size(size + 24.dp)
+                .offset { IntOffset(walkX.value.dp.toPx().roundToInt(), 0) }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -193,8 +235,8 @@ fun HomeSprite(
                     val p = 5.dp.toPx()
                     val sp = c.accent
                     drawRect(sp.copy(alpha = twinkle), Offset(size.toPx() * 0.08f, size.toPx() * 0.24f), Size(p, p))
-                    drawRect(sp.copy(alpha = 1.25f - twinkle), Offset(size.toPx() * 1.06f, size.toPx() * 0.16f), Size(p, p))
-                    drawRect(sp.copy(alpha = twinkle * 0.85f), Offset(size.toPx() * 1.08f, size.toPx() * 0.78f), Size(p * 0.8f, p * 0.8f))
+                    drawRect(sp.copy(alpha = 1.25f - twinkle), Offset(size.toPx() * 1.04f, size.toPx() * 0.16f), Size(p, p))
+                    drawRect(sp.copy(alpha = twinkle * 0.85f), Offset(size.toPx() * 1.06f, size.toPx() * 0.78f), Size(p * 0.8f, p * 0.8f))
                     drawRect(sp.copy(alpha = 1.15f - twinkle), Offset(size.toPx() * 0.10f, size.toPx() * 0.82f), Size(p * 0.8f, p * 0.8f))
                 }
             }
@@ -204,7 +246,7 @@ fun HomeSprite(
                     .size(size)
                     .offset { IntOffset(0, bobDp.dp.toPx().roundToInt()) }
                     .graphicsLayer {
-                        scaleX = bounceScale.value
+                        scaleX = bounceScale.value * (if (facingLeft) -1f else 1f)
                         scaleY = bounceScale.value
                     },
                 contentAlignment = Alignment.Center,

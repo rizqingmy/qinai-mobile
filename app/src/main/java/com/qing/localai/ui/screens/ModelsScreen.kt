@@ -94,27 +94,6 @@ fun ModelsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                state.statusMessage?.let { msg ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface)
-                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(msg, style = COUITheme.textStyles.bodyS, color = c.text, modifier = Modifier.weight(1f))
-                        Text(
-                            text = "Dismiss",
-                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.accent,
-                            modifier = Modifier.clickable { state.statusMessage = null },
-                        )
-                    }
-                }
-
                 QinSettingsGroup(title = "Active Engine") {
                     QinSettingsRow(
                         title = state.loadedModelName ?: "No model loaded",

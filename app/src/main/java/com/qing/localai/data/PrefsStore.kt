@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.qing.localai.model.EngineBackend
 import com.qing.localai.model.QingSettings
+import com.qing.localai.ui.theme.PixelSkyMode
 import com.qing.localai.ui.theme.QinLook
 import com.qing.localai.ui.theme.ThemeMode
 
@@ -13,6 +14,7 @@ class PrefsStore(context: Context) {
 
     fun loadSettings(): QingSettings {
         val lookName = prefs.getString(KEY_LOOK, QinLook.COLOROS_GLASS.name) ?: QinLook.COLOROS_GLASS.name
+        val skyModeName = prefs.getString(KEY_PIXEL_SKY_MODE, PixelSkyMode.AUTO_LIVE.name) ?: PixelSkyMode.AUTO_LIVE.name
         val themeName = prefs.getString(KEY_THEME, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
         val backendName = prefs.getString(KEY_BACKEND, EngineBackend.ON_DEVICE_JNI.name) ?: EngineBackend.ON_DEVICE_JNI.name
 
@@ -24,6 +26,7 @@ class PrefsStore(context: Context) {
             remoteServerUrl = prefs.getString(KEY_REMOTE_URL, "") ?: "",
             remoteAuthToken = prefs.getString(KEY_REMOTE_TOKEN, "") ?: "",
             uiLook = runCatching { QinLook.valueOf(lookName) }.getOrDefault(QinLook.COLOROS_GLASS),
+            pixelSkyMode = runCatching { PixelSkyMode.valueOf(skyModeName) }.getOrDefault(PixelSkyMode.AUTO_LIVE),
             themeMode = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.DARK),
             amoledDark = prefs.getBoolean(KEY_AMOLED, false),
             powerSavingMode = prefs.getBoolean(KEY_POWER_SAVING, false),
@@ -63,6 +66,7 @@ class PrefsStore(context: Context) {
             .putString(KEY_REMOTE_URL, s.remoteServerUrl)
             .putString(KEY_REMOTE_TOKEN, s.remoteAuthToken)
             .putString(KEY_LOOK, s.uiLook.name)
+            .putString(KEY_PIXEL_SKY_MODE, s.pixelSkyMode.name)
             .putString(KEY_THEME, s.themeMode.name)
             .putBoolean(KEY_AMOLED, s.amoledDark)
             .putBoolean(KEY_POWER_SAVING, s.powerSavingMode)
@@ -92,6 +96,10 @@ class PrefsStore(context: Context) {
             .putString(KEY_COMP_MODEL, s.companionModelPath ?: "")
             .apply()
     }
+
+    var lastLoadedModelPath: String
+        get() = prefs.getString(KEY_LAST_MODEL_PATH, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_MODEL_PATH, value).apply()
 
     var githubLogin: String
         get() = prefs.getString(KEY_GH_LOGIN, "") ?: ""
@@ -126,6 +134,8 @@ class PrefsStore(context: Context) {
         const val KEY_REMOTE_URL = "remote_server_url"
         const val KEY_REMOTE_TOKEN = "remote_auth_token"
         const val KEY_LOOK = "ui_look"
+        const val KEY_PIXEL_SKY_MODE = "pixel_sky_mode"
+        const val KEY_LAST_MODEL_PATH = "last_loaded_model_path"
         const val KEY_THEME = "theme_mode"
         const val KEY_AMOLED = "amoled_dark"
         const val KEY_POWER_SAVING = "power_saving"
