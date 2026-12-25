@@ -1,9 +1,15 @@
 package com.qing.localai.ui.components
 
+import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +26,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,18 +43,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qing.localai.R
 import com.qing.localai.model.ChatMode
 import com.qing.localai.model.EngineBackend
 import com.qing.localai.model.RamSnapshot
 import com.qing.localai.ui.coui.LocalCouiBlurEnabled
 import com.qing.localai.ui.coui.LocalPageBackdrop
+import com.qing.localai.ui.coui.isCoverScreenWindow
 import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -53,8 +70,95 @@ import io.github.suqi8.coui.kmp.blur.MaterialBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
+import io.github.suqi8.coui.kmp.utils.rememberCouiHaptic
+import java.io.File
 import kotlin.math.roundToInt
+
+/**
+ * ColorOS 17 continuous squircle corner shape helper.
+ */
+fun qinSquircle(radius: Dp = 22.dp): Shape = SquircleShape(cornerRadius = radius)
+
+/**
+ * ColorOS 17 tactile spring press-scale bounce + haptic feedback (skipped in Power Saving Mode).
+ */
+fun Modifier.couiBounceClickable(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.955f,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val powerSaving = LocalPowerSavingMode.current
+    val haptic = rememberCouiHaptic()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !powerSaving && enabled) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f),
+        label = "coui_press_bounce",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+        ) {
+            if (!powerSaving) haptic(CouiHapticEffect.Switch)
+            onClick()
+        }
+}
+
+/**
+ * User profile avatar supporting custom picked gallery image (persisted internally) or default Keqing icon.
+ */
+@Composable
+fun QinAvatarImage(
+    avatarPath: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    borderColor: Color = Color.Transparent,
+    borderWidth: Dp = 1.5.dp,
+    onClick: (() -> Unit)? = null,
+) {
+    val customBitmap = remember(avatarPath) {
+        if (avatarPath.isNullOrBlank()) {
+            null
+        } else {
+            runCatching {
+                val f = File(avatarPath)
+                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
+            }.getOrNull()
+        }
+    }
+    val mod = modifier
+        .size(size)
+        .clip(CircleShape)
+        .then(if (borderColor != Color.Transparent) Modifier.border(borderWidth, borderColor, CircleShape) else Modifier)
+        .then(if (onClick != null) Modifier.couiBounceClickable(onClick = onClick) else Modifier)
+
+    if (customBitmap != null) {
+        Image(
+            bitmap = customBitmap,
+            contentDescription = "Profile Avatar",
+            contentScale = ContentScale.Crop,
+            modifier = mod,
+        )
+    } else {
+        Image(
+            painter = painterResource(R.drawable.qinai_icon),
+            contentDescription = "Profile Avatar",
+            contentScale = ContentScale.Crop,
+            modifier = mod,
+        )
+    }
+}
 
 /**
  * Applies ColorOS 17 frosted glass material blur when glass mode is active and Power Saving Mode is OFF.
@@ -96,7 +200,7 @@ fun Modifier.qinGlassSurface(
 }
 
 /**
- * Floating circular chrome button inspired by cl0udly-mobile & ColorOS 17 frosted controls.
+ * Floating circular chrome button inspired by ColorOS 17 frosted bouncy controls.
  */
 @Composable
 fun CircleChromeButton(
@@ -115,7 +219,7 @@ fun CircleChromeButton(
             .clip(CircleShape)
             .background(fill)
             .border(1.dp, c.border, CircleShape)
-            .clickable(onClick = onClick),
+            .couiBounceClickable(pressedScale = 0.91f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -141,7 +245,7 @@ fun QinModelPill(
             .clip(CircleShape)
             .background(fill)
             .border(1.dp, c.border, CircleShape)
-            .clickable(onClick = onClick)
+            .couiBounceClickable(pressedScale = 0.95f, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -224,25 +328,34 @@ fun UsageOverlayPanel(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
+    val isCover = isCoverScreenWindow()
     val ctxFraction = if (contextLimitTokens > 0) (estContextUsedTokens.toFloat() / contextLimitTokens).coerceIn(0f, 1f) else 0f
+    val panelShape = qinSquircle(24.dp)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (c.isDark) 0.45f else 0.25f))
+            .background(Color.Black.copy(alpha = if (c.isDark) 0.50f else 0.28f))
             .clickable(onClick = onDismiss)
-            .padding(top = 64.dp, start = 14.dp, end = 14.dp),
+            .padding(
+                top = if (isCover) 28.dp else 64.dp,
+                bottom = if (isCover) 54.dp else 20.dp,
+                start = if (isCover) 10.dp else 14.dp,
+                end = if (isCover) 10.dp else 14.dp,
+            ),
         contentAlignment = Alignment.TopEnd,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .qinGlassSurface(RoundedCornerShape(22.dp), baseColor = c.surface, blurRadiusPx = 46f, glassAlpha = 0.78f)
-                .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                .qinGlassSurface(panelShape, baseColor = c.surface, blurRadiusPx = 46f, glassAlpha = 0.84f)
+                .border(1.dp, c.border, panelShape)
                 .clickable(enabled = false) {}
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .overScrollVertical()
+                .verticalScroll(rememberScrollState())
+                .padding(if (isCover) 14.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCover) 12.dp else 16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -443,6 +556,7 @@ fun QinSettingsGroup(
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
     val isGlassActive = c.isGlass && !powerSaving
+    val groupShape = qinSquircle(22.dp)
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrBlank()) {
             Text(
@@ -455,9 +569,9 @@ fun QinSettingsGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(groupShape)
                 .background(if (isGlassActive) c.border.copy(alpha = 0.25f) else c.bg)
-                .then(if (isGlassActive) Modifier.border(1.dp, c.border.copy(alpha = 0.7f), RoundedCornerShape(22.dp)) else Modifier),
+                .then(if (isGlassActive) Modifier.border(1.dp, c.border.copy(alpha = 0.7f), groupShape) else Modifier),
             verticalArrangement = Arrangement.spacedBy(if (isGlassActive) 1.dp else 3.dp),
         ) {
             content()
@@ -482,7 +596,7 @@ fun QinSettingsRow(
         .fillMaxWidth()
         .heightIn(min = 60.dp)
         .background(rowBg)
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (onClick != null) Modifier.couiBounceClickable(pressedScale = 0.985f, onClick = onClick) else Modifier)
         .padding(horizontal = 18.dp, vertical = 12.dp)
 
     Row(
@@ -548,7 +662,7 @@ fun QinPillButton(
             .clip(CircleShape)
             .background(if (enabled) bg else bg.copy(alpha = 0.45f))
             .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, CircleShape) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick)
+            .couiBounceClickable(enabled = enabled, pressedScale = 0.96f, onClick = onClick)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) {

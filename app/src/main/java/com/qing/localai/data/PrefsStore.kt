@@ -19,6 +19,7 @@ class PrefsStore(context: Context) {
         return QingSettings(
             userName = prefs.getString(KEY_USER_NAME, "Traveler")?.takeIf { it.isNotBlank() } ?: "Traveler",
             userStatus = prefs.getString(KEY_USER_STATUS, "Online · Ready to chat") ?: "Online · Ready to chat",
+            customAvatarUri = prefs.getString(KEY_AVATAR_URI, null)?.takeIf { it.isNotBlank() },
             settingsGridView = prefs.getBoolean(KEY_SETTINGS_GRID, true),
             remoteServerUrl = prefs.getString(KEY_REMOTE_URL, "") ?: "",
             remoteAuthToken = prefs.getString(KEY_REMOTE_TOKEN, "") ?: "",
@@ -57,6 +58,7 @@ class PrefsStore(context: Context) {
         prefs.edit()
             .putString(KEY_USER_NAME, s.userName)
             .putString(KEY_USER_STATUS, s.userStatus)
+            .putString(KEY_AVATAR_URI, s.customAvatarUri ?: "")
             .putBoolean(KEY_SETTINGS_GRID, s.settingsGridView)
             .putString(KEY_REMOTE_URL, s.remoteServerUrl)
             .putString(KEY_REMOTE_TOKEN, s.remoteAuthToken)
@@ -119,6 +121,7 @@ class PrefsStore(context: Context) {
     private companion object {
         const val KEY_USER_NAME = "user_name"
         const val KEY_USER_STATUS = "user_status"
+        const val KEY_AVATAR_URI = "custom_avatar_uri"
         const val KEY_SETTINGS_GRID = "settings_grid_view"
         const val KEY_REMOTE_URL = "remote_server_url"
         const val KEY_REMOTE_TOKEN = "remote_auth_token"

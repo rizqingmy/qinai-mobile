@@ -354,11 +354,12 @@ class QingAppState(
 
     private fun seedCharacterGreeting(card: CharacterCard) {
         if (card.greeting.isNotBlank()) {
+            val personalized = card.greeting.replace("Traveler", settings.userName, ignoreCase = true)
             messages.add(
                 ChatMessage(
                     id = idCounter.getAndIncrement(),
                     isUser = false,
-                    answer = card.greeting,
+                    answer = personalized,
                     mode = ChatMode.ROLEPLAY,
                 ),
             )
@@ -430,6 +431,35 @@ class QingAppState(
     fun setCustomSpriteUri(uri: Uri?) {
         updateSettings { it.copy(customSpriteUri = uri?.toString()) }
         statusMessage = if (uri != null) "Custom homescreen sprite updated!" else "Reset to default QinAi sprite"
+    }
+
+    fun importCustomAvatarUri(uri: Uri) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = File(appContext.filesDir, "user_avatar_${System.currentTimeMillis()}.jpg")
+                    appContext.filesDir.listFiles()?.filter { it.name.startsWith("user_avatar_") }?.forEach { it.delete() }
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { out -> input.copyTo(out, 64 * 1024) }
+                    } ?: error("Unable to open image")
+                    target.absolutePath
+                }
+            }
+            res.onSuccess { path ->
+                updateSettings { it.copy(customAvatarUri = path) }
+                statusMessage = "Profile picture updated!"
+            }.onFailure { err ->
+                statusMessage = "Could not set profile picture: ${err.message}"
+            }
+        }
+    }
+
+    fun resetCustomAvatar() {
+        runCatching {
+            appContext.filesDir.listFiles()?.filter { it.name.startsWith("user_avatar_") }?.forEach { it.delete() }
+        }
+        updateSettings { it.copy(customAvatarUri = null) }
+        statusMessage = "Profile picture reset to default"
     }
 
     // ---- Single-File Custom Theme Import / Export ----
@@ -793,9 +823,22 @@ class QingAppState(
             if (tokSec > 0.1) lastTokensPerSec = tokSec
             if (assistantIdx < messages.size && messages[assistantIdx].id == assistantId) {
                 val cur = messages[assistantIdx]
+                val resolvedAnswer = when {
+                    finalClean.isNotBlank() -> finalClean
+                    cur.answer.isNotBlank() -> cur.answer
+                    parser.thinking.isNotBlank() -> {
+                        val tail = parser.thinking.lines().map { it.trim() }.lastOrNull { it.length > 12 }.orEmpty()
+                        if (tail.isNotBlank()) {
+                            "$tail\n\n*(Reached token limit while thinking — switch Think OFF for instant replies or ask me to continue.)*"
+                        } else {
+                            "*(Finished thinking without final output — switch Think OFF for faster replies or ask me to continue.)*"
+                        }
+                    }
+                    else -> cur.answer
+                }
                 messages[assistantIdx] = cur.copy(
                     thinking = parser.thinking,
-                    answer = if (finalClean.isNotBlank()) finalClean else cur.answer,
+                    answer = resolvedAnswer,
                     isStreaming = false,
                     isThinkingPhase = false,
                     tokensPerSec = tokSec,
@@ -827,8 +870,10 @@ class QingAppState(
                 }
             }
         }
+        val userName = settings.userName.trim().ifBlank { "Traveler" }
         return buildString {
             append(base)
+            append("\n\nUser Name: The user's name is \"$userName\". Always address them naturally as $userName (never call them \"Traveler\" unless their name is Traveler).")
             if (isCompactScreen) append(BuiltInData.compactScreenSuffix)
             if (includeCompanionTool) append(CompanionToolParser.toolSystemPrompt)
         }

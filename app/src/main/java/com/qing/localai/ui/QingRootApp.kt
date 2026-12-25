@@ -66,10 +66,14 @@ import com.qing.localai.R
 import com.qing.localai.data.OtaState
 import com.qing.localai.state.QingAppState
 import com.qing.localai.ui.components.OtaUpdatePill
+import com.qing.localai.ui.components.QinAvatarImage
 import com.qing.localai.ui.components.UsageOverlayPanel
+import com.qing.localai.ui.components.couiBounceClickable
 import com.qing.localai.ui.components.qinGlassSurface
+import com.qing.localai.ui.components.qinSquircle
 import com.qing.localai.ui.coui.LocalCouiBlurEnabled
 import com.qing.localai.ui.coui.LocalPageBackdrop
+import com.qing.localai.ui.coui.isCoverScreenWindow
 import com.qing.localai.ui.coui.rememberPageBackdrop
 import com.qing.localai.ui.screens.BlurredNowPlayingPlayer
 import com.qing.localai.ui.theme.LocalPowerSavingMode
@@ -102,6 +106,7 @@ fun QingRootApp(
     state: QingAppState,
     onPickLocalGguf: () -> Unit,
     onPickCustomSprite: () -> Unit,
+    onPickAvatar: () -> Unit,
     onImportTheme: () -> Unit,
     onExportTheme: (QinColors) -> Unit,
     onPick3DModel: () -> Unit,
@@ -129,6 +134,7 @@ fun QingRootApp(
                     state = state,
                     onPickLocalGguf = onPickLocalGguf,
                     onPickCustomSprite = onPickCustomSprite,
+                    onPickAvatar = onPickAvatar,
                     onImportTheme = onImportTheme,
                     onExportTheme = onExportTheme,
                     onPick3DModel = onPick3DModel,
@@ -144,6 +150,7 @@ private fun QinMainShell(
     state: QingAppState,
     onPickLocalGguf: () -> Unit,
     onPickCustomSprite: () -> Unit,
+    onPickAvatar: () -> Unit,
     onImportTheme: () -> Unit,
     onExportTheme: (QinColors) -> Unit,
     onPick3DModel: () -> Unit,
@@ -241,6 +248,7 @@ private fun QinMainShell(
                             onOpenGitHub = { state.selectedTab = 4 },
                             onOpenOta = { state.selectedTab = 6 },
                             onPickCustomSprite = onPickCustomSprite,
+                            onPickAvatar = onPickAvatar,
                             onImportTheme = onImportTheme,
                             onExportTheme = onExportTheme,
                         )
@@ -265,6 +273,7 @@ private fun QinMainShell(
                                 state.settingsSection = "profile"
                                 state.selectedTab = 3
                             },
+                            onPickAvatar = onPickAvatar,
                             onOpenCompanion = { state.selectedTab = 5 },
                             onOpenRemote = {
                                 state.settingsSection = "remote"
@@ -432,6 +441,7 @@ private fun QinDrawerSheet(
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
+    val isCover = isCoverScreenWindow()
     val drawerShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
 
     Box(
@@ -440,7 +450,6 @@ private fun QinDrawerSheet(
             .clip(drawerShape)
             .border(1.dp, c.border, drawerShape),
     ) {
-        // Frosted glass backdrop rendered strictly BEHIND drawer content
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -451,99 +460,102 @@ private fun QinDrawerSheet(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = if (isCover) 8.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Visible Tappable Profile Card → opens MochyMusic-style ProfileScreen (easy name change!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(c.surfaceHigh.copy(alpha = 0.88f))
-                    .border(1.dp, c.border, RoundedCornerShape(20.dp))
-                    .clickable { onSelect(7) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.qinai_icon),
-                    contentDescription = "Profile Avatar",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, c.accent, CircleShape),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.settings.userName,
-                        style = COUITheme.textStyles.bodyL.copy(fontWeight = FontWeight.SemiBold),
-                        color = c.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.settings.userStatus.ifBlank { "Online" },
-                        style = COUITheme.textStyles.caption,
-                        color = c.textDim,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = COUIIcons.ChevronForward,
-                    contentDescription = "Open Profile",
-                    tint = c.textDim,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            // Blurred Now Playing Player with Shuffle / Prev / Play-Pause / Next / Repeat
-            BlurredNowPlayingPlayer(
-                info = state.nowPlaying,
-                hasPermission = state.hasNowPlayingAccess,
-                shuffleOn = state.mediaShuffleOn,
-                repeatOn = state.mediaRepeatOn,
-                powerSaving = powerSaving,
-                onRequestPermission = { state.openNowPlayingSettings() },
-                onPrev = { state.mediaPrevious() },
-                onPlayPause = { state.mediaPlayPause() },
-                onNext = { state.mediaNext() },
-                onShuffle = { state.mediaToggleShuffle() },
-                onRepeat = { state.mediaToggleRepeat() },
-            )
-
-            // Core Mode Navigation
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                DrawerItem("RPG Roleplay & Dere", COUIIcons.Contacts, state.selectedTab == 1) { onSelect(1) }
-                DrawerItem("Companion Mode (3D)", COUIIcons.Favorites, state.selectedTab == 5) { onSelect(5) }
-                DrawerItem("Local Models (GGUF)", COUIIcons.Download, state.selectedTab == 2) { onSelect(2) }
-            }
-
-            // Gemini-style Recent / Previous Chats List
-            Text(
-                text = "Recent Chats",
-                style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = c.textDim,
-                modifier = Modifier.padding(start = 10.dp, top = 2.dp),
-            )
-
+            // Unified scrollable drawer body so Music Card NEVER crushes Recent Chats on Flip 5 cover screen!
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .overScrollVertical(),
                 flingBehavior = rememberCOUIFlingBehavior(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "profile_card") {
+                    val cardShape = qinSquircle(20.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(c.surfaceHigh.copy(alpha = 0.88f))
+                            .border(1.dp, c.border, cardShape)
+                            .couiBounceClickable(onClick = { onSelect(7) })
+                            .padding(if (isCover) 9.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        QinAvatarImage(
+                            avatarPath = state.settings.customAvatarUri,
+                            size = if (isCover) 38.dp else 46.dp,
+                            borderColor = c.accent,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.settings.userName,
+                                style = COUITheme.textStyles.bodyL.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = state.settings.userStatus.ifBlank { "Online" },
+                                style = COUITheme.textStyles.caption,
+                                color = c.textDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = COUIIcons.ChevronForward,
+                            contentDescription = "Open Profile",
+                            tint = c.textDim,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                item(key = "now_playing") {
+                    BlurredNowPlayingPlayer(
+                        info = state.nowPlaying,
+                        hasPermission = state.hasNowPlayingAccess,
+                        shuffleOn = state.mediaShuffleOn,
+                        repeatOn = state.mediaRepeatOn,
+                        powerSaving = powerSaving,
+                        compact = isCover,
+                        onRequestPermission = { state.openNowPlayingSettings() },
+                        onPrev = { state.mediaPrevious() },
+                        onPlayPause = { state.mediaPlayPause() },
+                        onNext = { state.mediaNext() },
+                        onShuffle = { state.mediaToggleShuffle() },
+                        onRepeat = { state.mediaToggleRepeat() },
+                    )
+                }
+
+                item(key = "nav_items") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        DrawerItem("RPG Roleplay & Dere", COUIIcons.Contacts, state.selectedTab == 1) { onSelect(1) }
+                        DrawerItem("Companion Mode (3D)", COUIIcons.Favorites, state.selectedTab == 5) { onSelect(5) }
+                        DrawerItem("Local Models (GGUF)", COUIIcons.Download, state.selectedTab == 2) { onSelect(2) }
+                    }
+                }
+
+                item(key = "recent_header") {
+                    Text(
+                        text = "Recent Chats",
+                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.textDim,
+                        modifier = Modifier.padding(start = 10.dp, top = 2.dp),
+                    )
+                }
+
                 if (state.chatSessions.isEmpty()) {
                     item(key = "empty_history") {
                         Text(
                             text = "Your previous chats will appear here.",
                             style = COUITheme.textStyles.bodyS,
                             color = c.textMuted,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 } else {
@@ -552,10 +564,10 @@ private fun QinDrawerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(qinSquircle(14.dp))
                                 .background(if (active) c.surfaceHigh.copy(alpha = 0.85f) else Color.Transparent)
-                                .clickable { state.openSession(session) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .couiBounceClickable(pressedScale = 0.98f, onClick = { state.openSession(session) })
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -585,7 +597,7 @@ private fun QinDrawerSheet(
                 }
             }
 
-            // Bottom Bar (Settings gear + RAM badge + New Chat pill)
+            // Pinned Bottom Bar (Settings gear + RAM badge + New Chat pill)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -597,11 +609,11 @@ private fun QinDrawerSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(c.surfaceHigh)
                             .border(1.dp, c.border, CircleShape)
-                            .clickable { onSelect(3) },
+                            .couiBounceClickable(pressedScale = 0.91f, onClick = { onSelect(3) }),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -623,10 +635,10 @@ private fun QinDrawerSheet(
 
                 Row(
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(42.dp)
                         .clip(CircleShape)
                         .background(c.accent)
-                        .clickable {
+                        .couiBounceClickable(pressedScale = 0.94f) {
                             state.newChat()
                             onSelect(0)
                         }
@@ -662,10 +674,10 @@ private fun DrawerItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(qinSquircle(14.dp))
             .background(if (selected) c.surfaceHigh.copy(alpha = 0.86f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .couiBounceClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

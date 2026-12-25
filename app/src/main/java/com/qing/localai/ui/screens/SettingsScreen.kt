@@ -61,10 +61,13 @@ import com.qing.localai.model.EngineBackend
 import com.qing.localai.state.QingAppState
 import com.qing.localai.ui.components.CircleChromeButton
 import com.qing.localai.ui.components.NightSkyBackdrop
+import com.qing.localai.ui.components.QinAvatarImage
 import com.qing.localai.ui.components.QinButtonStyle
 import com.qing.localai.ui.components.QinPillButton
 import com.qing.localai.ui.components.QinSettingsGroup
 import com.qing.localai.ui.components.QinSettingsRow
+import com.qing.localai.ui.components.couiBounceClickable
+import com.qing.localai.ui.components.qinSquircle
 import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import com.qing.localai.ui.theme.QinColors
@@ -103,10 +106,7 @@ private data class SettingsCategory(
 )
 
 /**
- * MochyMusic-inspired Settings Screen:
- * - Search bar + top-right avatar shortcut to Profile
- * - Changeable Bento Grid <-> Clean List layout toggle (`view`)
- * - Sub-pages: Profile (edit name/bio/sprite), Customisation, Now Playing, Engine & Cloud API, Antigravity Remote
+ * MochyMusic-inspired Settings Screen with ColorOS 17 squircles & spring bounce.
  */
 @Composable
 fun SettingsScreen(
@@ -116,6 +116,7 @@ fun SettingsScreen(
     onOpenGitHub: () -> Unit,
     onOpenOta: () -> Unit,
     onPickCustomSprite: () -> Unit,
+    onPickAvatar: () -> Unit,
     onImportTheme: () -> Unit,
     onExportTheme: (QinColors) -> Unit,
     modifier: Modifier = Modifier,
@@ -141,7 +142,6 @@ fun SettingsScreen(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -170,15 +170,11 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 if (section == null) {
-                    Image(
-                        painter = painterResource(R.drawable.qinai_icon),
-                        contentDescription = "Profile",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .border(1.5.dp, c.accent.copy(alpha = 0.7f), CircleShape)
-                            .clickable(onClick = onOpenProfile),
+                    QinAvatarImage(
+                        avatarPath = s.customAvatarUri,
+                        size = 40.dp,
+                        borderColor = c.accent.copy(alpha = 0.7f),
+                        onClick = onOpenProfile,
                     )
                 }
             }
@@ -190,7 +186,11 @@ fun SettingsScreen(
                 modifier = Modifier.weight(1f),
             ) { activeSection ->
                 when (activeSection) {
-                    "profile" -> ProfileEditSubPage(state = state, onPickCustomSprite = onPickCustomSprite)
+                    "profile" -> ProfileEditSubPage(
+                        state = state,
+                        onPickCustomSprite = onPickCustomSprite,
+                        onPickAvatar = onPickAvatar,
+                    )
                     "customisation" -> CustomisationSubPage(
                         state = state,
                         onImportTheme = onImportTheme,
@@ -435,16 +435,15 @@ private fun MochyBentoCard(
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = qinSquircle(24.dp)
     Box(
         modifier = modifier
             .height(if (tall) 128.dp else 104.dp)
             .clip(shape)
             .background(c.surface.copy(alpha = if (c.isGlass && !powerSaving) 0.80f else 1f))
             .border(1.dp, c.border, shape)
-            .clickable(onClick = onClick),
+            .couiBounceClickable(pressedScale = 0.96f, onClick = onClick),
     ) {
-        // Decorative translucent geometric art on right side (MochyMusic style)
         if (!powerSaving) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val tint = cat.accentTint.copy(alpha = if (c.isDark) 0.22f else 0.16f)
@@ -490,7 +489,7 @@ private fun ViewTogglePill(
             .size(width = 56.dp, height = 38.dp)
             .clip(CircleShape)
             .background(if (selected) c.surfaceHigh else Color.Transparent)
-            .clickable(onClick = onClick),
+            .couiBounceClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(18.dp)) {
@@ -518,6 +517,7 @@ private fun ViewTogglePill(
 private fun ProfileEditSubPage(
     state: QingAppState,
     onPickCustomSprite: () -> Unit,
+    onPickAvatar: () -> Unit,
 ) {
     val c = LocalQinColors.current
     val s = state.settings
@@ -532,6 +532,25 @@ private fun ProfileEditSubPage(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        QinSettingsGroup(title = "Profile Picture") {
+            QinSettingsRow(
+                title = "Change Profile Picture",
+                subtitle = if (s.customAvatarUri != null) "Using custom photo from gallery" else "Tap to choose any photo from gallery",
+                leading = {
+                    QinAvatarImage(avatarPath = s.customAvatarUri, size = 28.dp, borderColor = c.accent, borderWidth = 1.dp)
+                },
+                showChevron = true,
+                onClick = onPickAvatar,
+            )
+            if (s.customAvatarUri != null) {
+                QinSettingsRow(
+                    title = "Reset Profile Picture",
+                    leading = { Icon(COUIIcons.Refresh, contentDescription = null, tint = c.textDim, modifier = Modifier.size(20.dp)) },
+                    onClick = { state.resetCustomAvatar() },
+                )
+            }
+        }
+
         QinSettingsGroup(title = "Display Name & Bio") {
             Column(
                 modifier = Modifier
@@ -582,7 +601,7 @@ private fun ProfileEditSubPage(
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(64.dp))
     }
 }
 

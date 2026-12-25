@@ -49,6 +49,10 @@ import com.qing.localai.R
 import com.qing.localai.state.QingAppState
 import com.qing.localai.system.NowPlayingInfo
 import com.qing.localai.ui.components.CircleChromeButton
+import com.qing.localai.ui.components.QinAvatarImage
+import com.qing.localai.ui.components.couiBounceClickable
+import com.qing.localai.ui.components.qinSquircle
+import com.qing.localai.ui.coui.isCoverScreenWindow
 import com.qing.localai.ui.theme.LocalPowerSavingMode
 import com.qing.localai.ui.theme.LocalQinColors
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -65,14 +69,15 @@ import io.github.suqi8.coui.kmp.utils.overScrollVertical
 /**
  * MochyMusic-inspired Profile Page:
  * - Subtle dot-matrix background
- * - Centered circular avatar, bold display name, bio, and "+ Edit profile" pill -> Settings > Profile
- * - 2-column stat cards, 2-column Actions cards, and clean "Now Playing" blurred player (zero emojis!)
+ * - Centered circular avatar (tap to change photo!), bold display name, bio, and "+ Edit profile" pill -> Settings > Profile
+ * - 2-column stat cards, 2-column Actions cards, and clean "Now Playing" blurred player
  */
 @Composable
 fun ProfileScreen(
     state: QingAppState,
     onBack: () -> Unit,
     onEditProfile: () -> Unit,
+    onPickAvatar: () -> Unit,
     onOpenCompanion: () -> Unit,
     onOpenRemote: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -80,13 +85,13 @@ fun ProfileScreen(
 ) {
     val c = LocalQinColors.current
     val powerSaving = LocalPowerSavingMode.current
+    val isCover = isCoverScreenWindow()
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(c.bg),
     ) {
-        // Subtle MochyMusic dot-matrix backdrop
         if (!powerSaving) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val step = 22.dp.toPx()
@@ -109,19 +114,18 @@ fun ProfileScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Top bar (Back + Settings gear)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = if (isCover) 10.dp else 14.dp, vertical = if (isCover) 6.dp else 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CircleChromeButton(onClick = onBack) {
-                    Icon(COUIIcons.Back, contentDescription = "Back", tint = c.text, modifier = Modifier.size(20.dp))
+                CircleChromeButton(onClick = onBack, size = if (isCover) 38.dp else 44.dp) {
+                    Icon(COUIIcons.Back, contentDescription = "Back", tint = c.text, modifier = Modifier.size(19.dp))
                 }
-                CircleChromeButton(onClick = onOpenSettings) {
-                    Icon(COUIIcons.Settings, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(20.dp))
+                CircleChromeButton(onClick = onOpenSettings, size = if (isCover) 38.dp else 44.dp) {
+                    Icon(COUIIcons.Settings, contentDescription = "Settings", tint = c.text, modifier = Modifier.size(19.dp))
                 }
             }
 
@@ -130,28 +134,27 @@ fun ProfileScreen(
                     .fillMaxSize()
                     .overScrollVertical()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                    .padding(horizontal = if (isCover) 14.dp else 18.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCover) 12.dp else 18.dp),
             ) {
-                // Centered MochyMusic Avatar + Name + Bio + "+ Edit profile" pill
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCover) 5.dp else 8.dp),
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.qinai_icon),
-                        contentDescription = "Profile Avatar",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, c.accent.copy(alpha = 0.7f), CircleShape),
+                    QinAvatarImage(
+                        avatarPath = state.settings.customAvatarUri,
+                        size = if (isCover) 74.dp else 96.dp,
+                        borderColor = c.accent.copy(alpha = 0.75f),
+                        borderWidth = 2.dp,
+                        onClick = onPickAvatar,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = state.settings.userName,
-                        style = COUITheme.textStyles.headlineM.copy(fontWeight = FontWeight.Bold, fontSize = 26.sp),
+                        style = COUITheme.textStyles.headlineM.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isCover) 22.sp else 26.sp,
+                        ),
                         color = c.text,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -168,11 +171,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${state.chatSessions.size} chats",
-                            style = COUITheme.textStyles.caption,
-                            color = c.textMuted,
-                        )
+                        Text("${state.chatSessions.size} chats", style = COUITheme.textStyles.caption, color = c.textMuted)
                         Text("·", style = COUITheme.textStyles.caption, color = c.textMuted)
                         Text(
                             text = state.githubUser?.let { "@${it.login}" } ?: "v${BuildConfig.VERSION_NAME}",
@@ -180,14 +179,13 @@ fun ProfileScreen(
                             color = c.textMuted,
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(c.surfaceHigh)
                             .border(1.dp, c.border, CircleShape)
-                            .clickable(onClick = onEditProfile)
-                            .padding(horizontal = 18.dp, vertical = 9.dp),
+                            .couiBounceClickable(onClick = onEditProfile)
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -200,24 +198,14 @@ fun ProfileScreen(
                     }
                 }
 
-                // 2-Column Stat Cards (MochyMusic style)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    MochyStatCard(
-                        label = "active companion",
-                        value = state.activeCharacter.name,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MochyStatCard(
-                        label = "memory free",
-                        value = "${state.ramSnapshot.availableMb} MB",
-                        modifier = Modifier.weight(1f),
-                    )
+                    MochyStatCard("active companion", state.activeCharacter.name, Modifier.weight(1f))
+                    MochyStatCard("memory free", "${state.ramSnapshot.availableMb} MB", Modifier.weight(1f))
                 }
 
-                // Actions Section (2-Column MochyMusic Action Tiles)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -230,24 +218,23 @@ fun ProfileScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         MochyActionTile(
                             title = "Companion\n3D Stage",
-                            icon = { Icon(COUIIcons.Favorites, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
+                            icon = { Icon(COUIIcons.Favorites, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             onClick = onOpenCompanion,
                             modifier = Modifier.weight(1f),
                         )
                         MochyActionTile(
                             title = "Antigravity\nRemote",
-                            icon = { Icon(COUIIcons.Link, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
+                            icon = { Icon(COUIIcons.Link, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             onClick = onOpenRemote,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
 
-                // Clean "Now Playing" Section (no app list clutter!)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -264,6 +251,7 @@ fun ProfileScreen(
                         shuffleOn = state.mediaShuffleOn,
                         repeatOn = state.mediaRepeatOn,
                         powerSaving = powerSaving,
+                        compact = isCover,
                         onRequestPermission = { state.openNowPlayingSettings() },
                         onPrev = { state.mediaPrevious() },
                         onPlayPause = { state.mediaPlayPause() },
@@ -273,7 +261,8 @@ fun ProfileScreen(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                // Extra bottom clearance on cover screen so content scrolls cleanly past camera cutout
+                Spacer(Modifier.height(if (isCover) 76.dp else 28.dp))
             }
         }
     }
@@ -286,23 +275,19 @@ private fun MochyStatCard(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
+    val shape = qinSquircle(20.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .border(1.dp, c.border, shape)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = label,
-            style = COUITheme.textStyles.caption,
-            color = c.textDim,
-            maxLines = 1,
-        )
+        Text(text = label, style = COUITheme.textStyles.caption, color = c.textDim, maxLines = 1)
         Text(
             text = value,
-            style = COUITheme.textStyles.headlineS.copy(fontWeight = FontWeight.Bold, fontSize = 21.sp),
+            style = COUITheme.textStyles.headlineS.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
             color = c.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -318,15 +303,16 @@ private fun MochyActionTile(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
+    val shape = qinSquircle(20.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 16.dp),
+            .border(1.dp, c.border, shape)
+            .couiBounceClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         icon()
         Text(
@@ -354,18 +340,20 @@ fun BlurredNowPlayingPlayer(
     onNext: () -> Unit,
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalQinColors.current
     if (info == null) {
+        val shape = qinSquircle(18.dp)
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(shape)
                 .background(c.surfaceHigh.copy(alpha = 0.8f))
-                .border(1.dp, c.border, RoundedCornerShape(18.dp))
-                .clickable(onClick = onRequestPermission)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .border(1.dp, c.border, shape)
+                .couiBounceClickable(onClick = onRequestPermission)
+                .padding(horizontal = 14.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -385,7 +373,7 @@ fun BlurredNowPlayingPlayer(
         return
     }
 
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = qinSquircle(20.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -400,7 +388,7 @@ fun BlurredNowPlayingPlayer(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .blur(26.dp),
+                    .blur(24.dp),
             )
             Box(
                 modifier = Modifier
@@ -418,6 +406,58 @@ fun BlurredNowPlayingPlayer(
 
         val fg = if (info.artwork != null && !powerSaving) Color.White else c.text
         val fgDim = if (info.artwork != null && !powerSaving) Color.White.copy(alpha = 0.78f) else c.textDim
+
+        if (compact) {
+            // Compact mini-player for Z Flip 5 cover screen (leaves plenty of room for chats!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (info.artwork != null) {
+                    Image(
+                        bitmap = info.artwork.asImageBitmap(),
+                        contentDescription = "Album Art",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = info.title,
+                        style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = info.appName,
+                        style = COUITheme.textStyles.caption.copy(fontSize = 10.sp),
+                        color = fgDim,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).couiBounceClickable(onClick = onPrev),
+                    contentAlignment = Alignment.Center,
+                ) { SkipVector(forward = false, color = fg, modifier = Modifier.size(16.dp)) }
+                Box(
+                    modifier = Modifier.size(32.dp).clip(CircleShape).background(c.accent).couiBounceClickable(onClick = onPlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (info.isPlaying) PauseVector(c.onAccent, Modifier.size(14.dp)) else PlayVector(c.onAccent, Modifier.size(14.dp))
+                }
+                Box(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).couiBounceClickable(onClick = onNext),
+                    contentAlignment = Alignment.Center,
+                ) { SkipVector(forward = true, color = fg, modifier = Modifier.size(16.dp)) }
+            }
+            return
+        }
 
         Column(
             modifier = Modifier

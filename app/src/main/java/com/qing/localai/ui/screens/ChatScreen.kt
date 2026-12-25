@@ -1,10 +1,16 @@
 package com.qing.localai.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -49,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -458,29 +466,42 @@ private fun QinHomeHero(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (isCover) 12.dp else 22.dp),
+            .overScrollVertical()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = if (isCover) 12.dp else 22.dp, vertical = if (isCover) 6.dp else 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         HomeSprite(
             customSpriteUri = state.settings.customSpriteUri,
             isBusy = state.isGenerating || state.isLoadingModel,
-            size = if (isCover) 88.dp else 132.dp,
+            size = if (isCover) 68.dp else 132.dp,
         )
 
-        Spacer(Modifier.height(if (isCover) 8.dp else 14.dp))
+        Spacer(Modifier.height(if (isCover) 6.dp else 14.dp))
 
-        Text(
-            text = if (isCover) "Hi, $userName!" else quote,
-            style = COUITheme.textStyles.headlineS.copy(
-                fontSize = if (isCover) 18.sp else 22.sp,
-                lineHeight = if (isCover) 22.sp else 29.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = c.text,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.clickable { state.rollHeroQuote() },
-        )
+        // Flowing animated greeting quote (smooth fade + gentle upward glide)
+        AnimatedContent(
+            targetState = if (isCover) "Hi, $userName!" else quote,
+            transitionSpec = {
+                (fadeIn(tween(340, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 5 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 6 })
+            },
+            label = "flowing_hero_quote",
+        ) { targetQuote ->
+            Text(
+                text = targetQuote,
+                style = COUITheme.textStyles.headlineS.copy(
+                    fontSize = if (isCover) 16.sp else 22.sp,
+                    lineHeight = if (isCover) 20.sp else 29.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = c.text,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.clickable { state.rollHeroQuote() },
+            )
+        }
 
         // Subtle live Now Playing pill on home hero when music is playing
         state.nowPlaying?.takeIf { it.isPlaying && !isCover }?.let { np ->
@@ -507,7 +528,7 @@ private fun QinHomeHero(
             }
         }
 
-        Spacer(Modifier.height(if (isCover) 10.dp else 14.dp))
+        Spacer(Modifier.height(if (isCover) 8.dp else 14.dp))
 
         // Compact mode selector pills
         Row(
@@ -523,7 +544,7 @@ private fun QinHomeHero(
                 },
             )
             val rpLabel = if (isCover) {
-                "RP"
+                "RP · ${state.activeCharacter.name.substringBefore(' ')}"
             } else {
                 val dere = state.activeDere()?.name
                 val shortName = state.activeCharacter.name.substringBefore(' ')
@@ -621,10 +642,30 @@ private fun QinMessageItem(
     isCover: Boolean,
 ) {
     val c = LocalQinColors.current
+    // Default collapsed so Thinking never takes the whole screen; user can expand/minimize anytime even while streaming!
     var thinkExpanded by rememberSaveable(message.id) { mutableStateOf(false) }
 
+    // Smooth flowing text entrance (gentle fade + upward glide instead of abrupt pop-in)
+    var appeared by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(message.id) { appeared = true }
+    val enterAlpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "msg_flow_alpha",
+    )
+    val enterOffsetY by animateFloatAsState(
+        targetValue = if (appeared) 0f else 18f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "msg_flow_y",
+    )
+
+    val flowModifier = Modifier.graphicsLayer {
+        alpha = enterAlpha
+        translationY = enterOffsetY
+    }
+
     if (message.isUser) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(modifier = flowModifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(if (isCover) 0.9f else 0.82f)
@@ -644,52 +685,101 @@ private fun QinMessageItem(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = flowModifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Collapsible Thought Card (cl0udly bordered hairline step card)
+        // Gemini-Neon-inspired Collapsible / Minimizable Thinking Header (works even while actively thinking!)
         if (message.thinking.isNotBlank() || message.isThinkingPhase) {
+            val latestThoughtLine = message.thinking
+                .lineSequence()
+                .map { it.trim() }
+                .lastOrNull { it.isNotBlank() }
+                ?: "Thinking through your request…"
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(c.surface)
+                    .background(c.surface.copy(alpha = 0.86f))
                     .border(1.dp, c.border, RoundedCornerShape(18.dp))
-                    .clickable { thinkExpanded = !thinkExpanded }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { thinkExpanded = !thinkExpanded },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(if (message.isThinkingPhase) c.accent else c.ok),
                         )
                         Text(
-                            text = if (message.isThinkingPhase) "Thinking…" else "Thought process",
+                            text = if (message.isThinkingPhase) {
+                                if (thinkExpanded) "Thinking…" else latestThoughtLine
+                            } else {
+                                "Thought process · Complete"
+                            },
                             style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
                             color = c.textDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    Icon(
-                        imageVector = if (thinkExpanded) COUIIcons.ExpandLess else COUIIcons.ExpandMore,
-                        contentDescription = "Toggle thinking",
-                        tint = c.textMuted,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    // Dedicated Minimize / Expand pill button
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.surfaceHigh)
+                            .border(1.dp, c.border, CircleShape)
+                            .clickable { thinkExpanded = !thinkExpanded }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (thinkExpanded) "Hide" else "Show",
+                            style = COUITheme.textStyles.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.accent,
+                        )
+                        Icon(
+                            imageVector = if (thinkExpanded) COUIIcons.ExpandLess else COUIIcons.ExpandMore,
+                            contentDescription = "Toggle thinking",
+                            tint = c.accent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
-                AnimatedVisibility(visible = thinkExpanded || message.isThinkingPhase) {
-                    Text(
-                        text = message.thinking.ifBlank { "Tracing problem…" },
-                        style = COUITheme.textStyles.bodyS.copy(lineHeight = 20.sp),
-                        color = c.textDim,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                AnimatedVisibility(visible = thinkExpanded) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(48.dp)
+                                .background(c.border),
+                        )
+                        Text(
+                            text = message.thinking.ifBlank { "Tracing problem…" },
+                            style = COUITheme.textStyles.bodyS.copy(lineHeight = 20.sp),
+                            color = c.textDim,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

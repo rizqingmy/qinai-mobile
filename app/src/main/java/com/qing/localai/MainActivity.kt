@@ -33,6 +33,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val avatarPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            appState.importCustomAvatarUri(uri)
+        }
+    }
+
     private val themeImportPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             appState.importThemeUri(uri)
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 state = appState,
                 onPickLocalGguf = { ggufPicker.launch(arrayOf("*/*")) },
                 onPickCustomSprite = { spritePicker.launch(arrayOf("image/*")) },
+                onPickAvatar = { avatarPicker.launch(arrayOf("image/*")) },
                 onImportTheme = { themeImportPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 onExportTheme = { colors ->
                     pendingExportColors = colors

@@ -117,6 +117,7 @@ data class RamSnapshot(
 data class QingSettings(
     val userName: String = "Traveler",
     val userStatus: String = "Online · Ready to chat",
+    val customAvatarUri: String? = null,
     val settingsGridView: Boolean = true,
     val remoteServerUrl: String = "",
     val remoteAuthToken: String = "",

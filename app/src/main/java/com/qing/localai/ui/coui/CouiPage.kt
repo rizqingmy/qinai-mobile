@@ -89,7 +89,7 @@ fun isWideWindow(): Boolean {
 }
 
 /**
- * Detects Samsung Galaxy Z Flip 5 3.4-inch Cover Screen (OnigiriDex / Flex Window ~720x748px).
+ * Detects compact & square cover displays (e.g. Z Flip 5 3.4" Flex Window at any DPI/font scale).
  */
 @Composable
 fun isCoverScreenWindow(): Boolean {
@@ -97,7 +97,7 @@ fun isCoverScreenWindow(): Boolean {
     return with(LocalDensity.current) {
         val width = size.width.toDp()
         val height = size.height.toDp()
-        height <= 460.dp && width <= 460.dp
+        height <= 560.dp || (height <= 620.dp && height <= width * 1.20f)
     }
 }
 
